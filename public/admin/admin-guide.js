@@ -150,7 +150,7 @@ TABS.guide = function () {
 
   ${gSec('sting', ++n, 'Transition stinger', steps([
     'Dans OBS, panneau <b>Transitions de scène</b> : clique sur <b>+</b> puis <b>Stinger</b>.',
-    'Fichier vidéo : <code>Documents\\Streampack Kaelyx\\stinger\\kaelyx-stinger.webm</code> (clic droit sur l’icône K › <i>Dossier photos, masques et stinger</i>).',
+    'Fichier vidéo : <code>Documents\\Streampack Kaelyx\\stinger\\kaelyx-stinger.webm</code> (clic droit sur l’icône K › <i>Dossier photos, masques et stinger</i>), ou bouton <b>Télécharger le fichier (.webm)</b> dans l’onglet <b>Alertes &amp; stinger</b> (il arrive dans Téléchargements).',
     'Type de point de transition : <b>Temps</b> · Point de transition : <b>1200 ms</b>.',
     'Choisis cette transition : chaque changement de scène passe par l’animation Kaelyx.'
   ]) + tip('Autre possibilité : l’overlay <code>/stinger</code> tout en haut de tes scènes, déclenché par le bouton <b>Lancer le stinger</b> ou <kbd>Ctrl</kbd> + <kbd>Maj</kbd> + <kbd>S</kbd>.'))}

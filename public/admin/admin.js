@@ -393,7 +393,9 @@ const TABS = {
     </div>
     <div class="card ${pvPath === '/stinger' ? 'is-active' : ''}">
       <div class="card-head"><div class="grow"><h3>Stinger</h3><code>${esc(origin)}/stinger</code></div><div class="row">${pvBtn('/stinger')}${copyBtn('/stinger')}</div></div>
-      <div class="row"><button type="button" class="btn big" data-act="stinger">Lancer le stinger</button></div>
+      <div class="row"><button type="button" class="btn big" data-act="stinger">Lancer le stinger</button>
+        <a class="btn big deep" href="/download/kaelyx-stinger.webm" download="kaelyx-stinger.webm" title="Vidéo de la transition (même animation que l'overlay) pour Transitions de scène › Stinger dans OBS">Télécharger le fichier (.webm)</a></div>
+      <p class="note" style="margin-top:10px">Fichier vidéo à mettre dans OBS (<i>Transitions de scène › Stinger</i>), point de transition <b>1200 ms</b>. Il est enregistré dans ton dossier <b>Téléchargements</b>.</p>
     </div>`;
   },
 

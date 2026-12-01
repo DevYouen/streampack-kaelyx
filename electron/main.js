@@ -29,7 +29,8 @@ function copyIfChanged(src, dst) {
   try {
     const s = fs.statSync(src);
     let d = null; try { d = fs.statSync(dst); } catch {}
-    if (!d || d.size !== s.size) fs.copyFileSync(src, dst);
+    // Taille différente ou fichier livré plus récent : une nouvelle version du stinger remplace l'ancienne
+    if (!d || d.size !== s.size || s.mtimeMs > d.mtimeMs + 1000) fs.copyFileSync(src, dst);
   } catch {}
 }
 function prepareUserDir() {
@@ -101,6 +102,18 @@ function createWindow() {
     webPreferences: { contextIsolation: true, sandbox: true }
   });
   win.loadURL(adminUrl());
+  // Téléchargements depuis l'admin (fichier stinger…) : enregistrés directement dans Téléchargements, puis montrés dans l'Explorateur
+  if (!createWindow.dl) createWindow.dl = !!win.webContents.session.on('will-download', (e, item) => {
+    const dir = app.getPath('downloads'), ext = path.extname(item.getFilename()), base = path.basename(item.getFilename(), ext);
+    let dst = path.join(dir, base + ext);
+    for (let i = 1; fs.existsSync(dst); i++) dst = path.join(dir, `${base} (${i})${ext}`);
+    item.setSavePath(dst);
+    item.once('done', (ev, state) => {
+      if (state !== 'completed') return;
+      shell.showItemInFolder(dst);
+      if (Notification.isSupported()) new Notification({ title: APP_NAME, body: `${path.basename(dst)} enregistré dans Téléchargements.`, icon: icon() }).show();
+    });
+  });
   // Connexion Twitch : l'admin ouvre une petite fenêtre (about:blank -> id.twitch.tv -> localhost/twitch-auth)
   win.webContents.setWindowOpenHandler(({ url }) => {
     // Seule la connexion Twitch s'ouvre dans une petite fenêtre de l'application (elle a besoin de window.opener)

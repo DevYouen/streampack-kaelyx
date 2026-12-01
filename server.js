@@ -641,6 +641,15 @@ async function handle(req, res) {
   if (p === '/api/twitch/state' && req.method === 'POST') return send(res, 200, { state: twitch.newState() });
   if (p === '/api/twitch/logout' && req.method === 'POST') { await twitch.logout(); return send(res, 200, twitch.status()); }
 
+  // Fichier vidéo du stinger (bouton « Télécharger » de l'admin) : la copie du dossier perso, sinon celle fournie avec l'application
+  if (p === '/download/kaelyx-stinger.webm') {
+    const dirs = [USER_DIR && path.join(USER_DIR, 'stinger'), process.resourcesPath && path.join(process.resourcesPath, 'stinger'), path.join(__dirname, 'stinger')].filter(Boolean);
+    const file = dirs.map(d => path.join(d, 'kaelyx-stinger.webm')).find(f => fs.existsSync(f));
+    if (!file) return send(res, 404, 'Fichier stinger introuvable', 'text/plain; charset=utf-8');
+    res.writeHead(200, { 'Content-Type': 'video/webm', 'Content-Disposition': 'attachment; filename="kaelyx-stinger.webm"', 'Cache-Control': 'no-store' });
+    return fs.createReadStream(file).pipe(res);
+  }
+
   // Fichiers statiques
   let rel = null;
   for (const [re, file] of ROUTES) if (re.test(p)) { rel = file; break; }

@@ -78,7 +78,7 @@ Les réglages et le token Twitch sont rangés à part, dans `%APPDATA%\Streampac
 ## Tes fichiers
 - **Photos joueurs** : `public/photos/` (ex. `pseudo.png`), puis choisis-les dans Admin > Joueurs.
 - **Logo** : le logo officiel est fourni en SVG dans `public/logo/`. Par défaut, `logo.svg` (blanc, identique à `kaelyx-logo-blanc.svg`) est utilisé partout. Variantes : `kaelyx-logo-chrome.svg`, `-argent`, `-violet` et `-anthracite` (pour fond clair). Pour changer, indique le chemin dans Admin > Réglages.
-- **Stinger** : `stinger/kaelyx-stinger.webm` (VP9 avec transparence, 1920×1080, 60 i/s) reste l'ancienne animation pour l'instant. L'overlay `/stinger` a la nouvelle. Point de coupure OBS : **1200 ms** dans les deux cas. L'ancienne version courte est dans `_sauvegarde-avant-refonte/`.
+- **Stinger** : `stinger/kaelyx-stinger.webm` (VP9 avec transparence, 1920×1080, 60 i/s, 2,6 s) : même animation que l'overlay `/stinger` et les transitions des POV (volets obliques, soie, logo 3D, nom KAELYX ESPORT). Point de coupure OBS : **1200 ms**. Bouton **Télécharger le fichier (.webm)** dans *Admin › Alertes & stinger* : il arrive dans Téléchargements. L'ancienne version courte est dans `_sauvegarde-avant-refonte/`.
 - **Son d'alerte** : `public/sounds/alert.mp3`.
 - Toutes les données sont dans `data/state.json` (sauvegarde/import aussi dans Admin > Réglages).
 
