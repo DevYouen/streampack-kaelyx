@@ -166,7 +166,8 @@ TABS.guide = function () {
     'Dans <a href="#" data-act="go" data-tab="pov">POV › Sources des POV</a>, choisis pour chaque joueur : <b>Live Twitch</b> (il streame, tu écris sa chaîne), <b>Envoi direct</b> (tu lui envoies son message, sans décalage) ou <b>Source OBS</b> (ta propre capture sous <code>/pov</code>).',
     'Choisis la mise en page et clique sur un joueur pour le <b>mettre en grand</b> : l’animation logo couvre le changement.',
     'Dans <b>Son des POV</b>, règle pour chaque joueur le <b>plafond</b> (niveau maximum en dBFS) et le <b>gain</b>. Avec l’application de bureau, un limiteur garantit que le plafond n’est jamais dépassé (vu-mètre en direct).',
-    'Rien à cliquer dans le lecteur : les POV démarrent seules et sont relancées toutes les 5 s si elles se mettent en pause.'
+    'Rien à cliquer dans le lecteur : les POV démarrent seules et sont relancées toutes les 5 s si elles se mettent en pause.',
+    'Ne relaie une POV qu’avec l’accord du joueur. Les publicités Twitch sont diffusées normalement : l’application ne les bloque pas, elle relance seulement une pub restée figée.'
   ])}`)}
 
   ${gSec('keys', ++n, 'Raccourcis clavier', `<div class="g-keys">

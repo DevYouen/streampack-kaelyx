@@ -408,7 +408,8 @@ const TABS = {
     const redirect = `http://localhost:${location.port || 80}/twitch-auth`;
     return head('Connexion', 'Twitch', '', `<div class="row">${pvBtn('/chat')}${copyBtn('/chat')}</div>`) + `
     <div class="card"><div class="card-head"><h3>Chaîne</h3>${pill(s.chat, s.chatError, 'Chat connecté · #' + (s.channel || ''))}</div>
-      <div class="grid">${field('Chaîne Twitch', 'settings.twitch.channel', { ph: 'kaelyx' })}</div></div>
+      <div class="grid">${field('Chaîne Twitch', 'settings.twitch.channel', { ph: 'kaelyx' })}</div>
+      <p class="note" style="margin-top:14px">Le chat est lu en lecture seule, sans compte, et n’est pas enregistré : les messages disparaissent à la fermeture de l’application.</p></div>
     <div class="card ${pvPath === '/chat' ? 'is-active' : ''}" data-reset="chat"><div class="card-head"><div class="grow"><h3>Chat</h3><code>${esc(origin)}/chat</code></div></div>
       <div class="grid">
         ${field('Masquer après (secondes)', 'settings.twitch.chatHide', { num: true, min: 0 })}
@@ -423,6 +424,7 @@ const TABS = {
         ${s.login || s.follows === 'connected' ? '<button type="button" class="btn ghost" data-act="tw-logout">Déconnecter</button>'
           : `<button type="button" class="btn" data-act="tw-connect" ${t.clientId ? '' : 'disabled'}>Connecter Twitch</button>`}
       </div>
+      <p class="note" style="margin-top:16px">En connectant Twitch, vous autorisez Streampack Kaelyx à lire la liste de vos nouveaux followers (autorisation <b>moderator:read:followers</b>), uniquement pour afficher les alertes de follow. La connexion se fait sur le site officiel de Twitch : l’application ne voit jamais votre mot de passe. Le jeton reste chiffré sur ce PC et est révoqué quand vous cliquez sur « Déconnecter ». Vous pouvez aussi retirer l’accès dans twitch.tv › Paramètres › Connexions.</p>
       <ol class="steps" style="margin-top:16px"><li><b>dev.twitch.tv/console</b> › Register Your Application</li><li>OAuth Redirect URL : <b>${esc(redirect)}</b> · Catégorie : <b>Broadcaster Suite</b></li><li>Client ID ci-dessus, puis <b>Connecter Twitch</b> avec le compte de la chaîne ou d’un modérateur</li></ol></div>`;
   },
 

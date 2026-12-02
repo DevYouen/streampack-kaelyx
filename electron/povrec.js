@@ -129,16 +129,9 @@ module.exports = function createPovRec({ server }) {
      ouvre le site de l'annonceur (et la met en pause). On relance donc par le code, dans chaque cadre du lecteur (pub comprise),
      toute vidéo visible en pause : la pub va jusqu'au bout et le direct reprend seul. Renvoie aussi si une pub est en cours. */
   const AD_DOM = '[data-a-target*="video-ad" i],[data-a-target*="ad-countdown" i],[data-test-selector*="ad-banner" i],[class*="video-ad" i],[class*="ad-overlay" i]';
-  /* Par précaution, chaque cadre du lecteur se croit au premier plan et actif (certaines régies publicitaires mettent
-     en pause une pub qui n'est pas regardée). Pubs figées : voir la relance plus bas.
+  /* Les lecteurs ne sont jamais trompés sur leur visibilité (aucune falsification de la mesure des publicités).
      nudge = true : la vidéo n'avance plus depuis 5 s. Si des images sont déjà chargées plus loin (trou dans le flux, fréquent
      à la jonction pub / direct), on saute le trou ; sinon on relance la lecture (pause puis lecture). */
-  const VISIBLE = `if (!window.__kxVis) { window.__kxVis = 1; try {
-      const D = Document.prototype, def = (k, v) => Object.defineProperty(D, k, { configurable: true, get: () => v });
-      D.hasFocus = () => true; def('visibilityState', 'visible'); def('hidden', false); def('webkitHidden', false);
-      for (const t of ['visibilitychange', 'webkitvisibilitychange', 'blur']) {
-        window.addEventListener(t, e => e.stopImmediatePropagation(), true); document.addEventListener(t, e => e.stopImmediatePropagation(), true); }
-    } catch {} }`;
   async function resumeVideos(win, nudge) {
     let ad = false, vids = 0, sig = '';
     if (win.isDestroyed()) return { ad, vids, sig };
@@ -146,7 +139,7 @@ module.exports = function createPovRec({ server }) {
     for (const f of walk(win.webContents.mainFrame)) {
       if (f === win.webContents.mainFrame) continue;
       const own = /^https:\/\/([\w-]+\.)?(twitch\.tv|vdo\.ninja)\//.test(f.url || '');
-      const r = await f.executeJavaScript(`(() => { ${VISIBLE}
+      const r = await f.executeJavaScript(`(() => {
         let vids = 0, sig = '';
         for (const v of document.querySelectorAll('video')) {
           if (!v.offsetWidth || v.ended) continue;
