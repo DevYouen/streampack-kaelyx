@@ -3,7 +3,7 @@
 Overlays OBS aux couleurs de Kaelyx, avec une console admin pour tout modifier en direct.
 
 ## Démarrer (1 minute)
-1. Télécharge **Streampack-Kaelyx-Setup.exe** (page *Releases* du projet) et double-clique dessus.
+1. Télécharge **Streampack-Kaelyx-Setup.exe** sur la page de téléchargement (https://devyouen.github.io/streampack-kaelyx/, ou page *Releases* du projet) et double-clique dessus.
 2. L'application s'ouvre sur l'admin. Au premier lancement, elle propose de reprendre les réglages de l'ancien pack : choisis son fichier `data\state.json`.
 3. Fermer la fenêtre ne coupe pas les overlays : l'application reste près de l'horloge (icône K). Pour quitter : clic droit sur l'icône > *Quitter*.
 
