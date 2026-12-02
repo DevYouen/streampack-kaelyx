@@ -127,8 +127,25 @@ module.exports = function createTwitch({ dataDir, broadcast, getConfig }) {
   }
 
   /* ---------------- Follows (EventSub) ---------------- */
-  let token = '';
-  try { token = JSON.parse(fs.readFileSync(TOKEN_FILE, 'utf8')).token || ''; } catch {}
+  /* Jeton Twitch chiffré sur le disque avec la protection de données de Windows (DPAPI, via safeStorage d'Electron) :
+     seul ce compte Windows sur ce PC peut le relire. Hors application (node server.js) : stocké en clair, comme avant.
+     Un ancien fichier en clair est rechiffré au premier lancement ; un jeton illisible (autre PC, autre compte) est oublié. */
+  const safe = (() => {
+    try { if (!process.versions.electron) return null; const s = require('electron').safeStorage; return s && s.isEncryptionAvailable() ? s : null; }
+    catch { return null; }
+  })();
+  function readToken() {
+    let f; try { f = JSON.parse(fs.readFileSync(TOKEN_FILE, 'utf8')); } catch { return ''; }
+    if (f && f.enc) { try { return safe ? safe.decryptString(Buffer.from(f.enc, 'base64')) : ''; } catch { return ''; } }
+    const t = (f && f.token) || '';
+    if (t && safe) writeToken(t); // migration : ancien fichier en clair
+    return t;
+  }
+  function writeToken(t) {
+    const body = safe ? { enc: safe.encryptString(t).toString('base64') } : { token: t };
+    fs.writeFileSync(TOKEN_FILE, JSON.stringify(body), { mode: 0o600 });
+  }
+  let token = readToken();
   let me = null, es = null, esGen = 0, esWatch, esRetry = 0, esTimer;
   let pendingState = null; // { value, until } : protège le retour d'autorisation Twitch
 
@@ -217,7 +234,7 @@ module.exports = function createTwitch({ dataDir, broadcast, getConfig }) {
 
   function saveToken(t) {
     token = t;
-    if (t) fs.writeFileSync(TOKEN_FILE, JSON.stringify({ token: t }));
+    if (t) writeToken(t);
     else try { fs.unlinkSync(TOKEN_FILE); } catch {}
   }
 
