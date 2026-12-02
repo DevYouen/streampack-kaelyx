@@ -1,4 +1,4 @@
-# Publie une nouvelle version : change "version" dans package.json, puis
+# Publie une nouvelle version : change "version" dans package.json, écris notes/vX.Y.Z.md, puis
 #   git commit -am "v1.0.1" && git tag v1.0.1 && git push && git push --tags
 # GitHub construit l'installateur et le met dans Releases ; les applications installées le récupèrent seules.
 name: Release
@@ -19,7 +19,14 @@ jobs:
       - run: npm ci
       # La release est créée d'abord (en brouillon) : sinon electron-builder envoie ses fichiers en parallèle
       # et peut créer deux releases avec le même tag, ce qui casse le lien de téléchargement.
-      - run: gh release create ${{ github.ref_name }} --draft --title ${{ github.ref_name }} --notes "Mise à jour automatique."
+      # Notes de version : notes/<tag>.md s'il existe (affiché sur GitHub et dans le changelog du site)
+      - shell: bash
+        run: |
+          if [ -f "notes/${{ github.ref_name }}.md" ]; then
+            gh release create ${{ github.ref_name }} --draft --title ${{ github.ref_name }} --notes-file "notes/${{ github.ref_name }}.md"
+          else
+            gh release create ${{ github.ref_name }} --draft --title ${{ github.ref_name }} --notes "Mise à jour automatique."
+          fi
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - run: npx electron-builder --win --publish always

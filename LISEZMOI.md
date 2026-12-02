@@ -92,7 +92,7 @@ Les **follows** demandent une connexion Twitch, à faire une seule fois :
 2. OAuth Redirect URL : `http://localhost:3000/twitch-auth` · Catégorie : *Broadcaster Suite* · Type de client : *Public*.
 3. Colle le Client ID dans Admin > Twitch, puis clique sur **Connecter Twitch**. Utilise le compte de la chaîne, ou celui d'un modérateur.
 
-Ouvre l'admin sur `http://localhost:3000` pour cette étape, et non depuis le dock OBS ou un téléphone. L'autorisation est enregistrée dans `data/twitch-token.json` : ne partage pas ce fichier.
+Ouvre l'admin sur `http://localhost:3000` pour cette étape, et non depuis le dock OBS ou un téléphone. L'autorisation est enregistrée dans `data/twitch-token.json`, chiffrée avec la protection de données de Windows (illisible sur un autre PC ou un autre compte).
 
 Les **dons** ne passent pas par Twitch. Pour eux, garde le widget StreamElements (`streamelements/`) et décoche toutes les alertes sauf **Don** dans ses réglages, sinon chaque sub apparaîtra en double.
 
@@ -113,7 +113,7 @@ Une lumière fait le tour des cadres violets (webcams, chat, roster), glisse sur
 
 ## Palette (stricte)
 `#2A2B2C` fond · `#9933CC` violet · `#561C73` violet profond · `#F3F1F1` texte · `#C9CCD1` argent
-Polices : Barlow Condensed (titres) et Inter (textes), chargées depuis Google Fonts.
+Polices : Barlow Condensed (titres) et Inter (textes), intégrées à l'application (`public/fonts`, licence SIL OFL).
 
 ## POV joueurs
 Une seule **Source navigateur** OBS ou Streamlabs : `/pov` en **1920 × 1080**, avec *Contrôler l'audio via OBS* coché (volume de la source laissé à 0 dB).
@@ -163,6 +163,6 @@ Une seule fois :
 À chaque nouvelle version :
 1. Modifie le code, puis augmente `"version"` dans `package.json` (ex. `1.0.1`).
 2. `git commit -am "v1.0.1"`, `git tag v1.0.1`, `git push`, `git push --tags`.
-3. GitHub Actions construit l'installateur et le publie dans *Releases*. Les casters reçoivent la mise à jour tout seuls, au prochain lancement ou dans les 4 h.
+3. GitHub Actions construit l'installateur et le publie dans *Releases*. Les casters reçoivent la mise à jour tout seuls, au prochain lancement ou dans les 30 min. Écris d'abord `notes/vX.Y.Z.md` (notes de version) et ajoute l'entrée dans `docs/notes.json`.
 
 En local : `npm start` lance l'application en mode développement (dossiers séparés suffixés « dev ») ; `npm run build` crée l'installateur dans `dist/`. Depuis le terminal de VS Code, enlève d'abord la variable `ELECTRON_RUN_AS_NODE` (`set ELECTRON_RUN_AS_NODE=` sous cmd).

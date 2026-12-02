@@ -9,10 +9,12 @@
 <meta property="og:description" content="Tout l’habillage du live Kaelyx Esport, piloté depuis une seule appli. Pour OBS et Streamlabs.">
 <meta property="og:image" content="https://devyouen.github.io/streampack-kaelyx/docs/img/scene-starting.jpg">
 <meta property="og:type" content="website">
+<meta property="og:url" content="https://devyouen.github.io/streampack-kaelyx/docs/">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#561C73">
 <link rel="icon" href="icon.png">
 <link rel="stylesheet" href="site.css">
+<link rel="canonical" href="https://devyouen.github.io/streampack-kaelyx/docs/">
 <style>
   /* Fond : bandes obliques à 24°, comme sur les scènes */
   .bands { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
@@ -128,6 +130,7 @@
       <a href="./#fonctions">Fonctions</a>
       <a href="./#overlays">Overlays</a>
       <a href="securite.html">Installation</a>
+      <a href="documentation.html">Documentation</a>
       <a href="./#faq">FAQ</a>
       <a href="support.html">Support</a>
     </nav>
@@ -284,7 +287,7 @@
       <details><summary>Pourquoi Windows affiche un avertissement à l’installation ?</summary><div><p>L’installateur n’est pas signé par un certificat payant : Windows SmartScreen prévient donc par précaution. Vérifie que le fichier vient de ce site ou de GitHub officiel, et compare son empreinte SHA-256 (<a href="securite.html#verifier">comment faire</a>).</p></div></details>
       <details><summary>Ça marche avec Streamlabs ?</summary><div><p>Oui. Chaque overlay est une adresse à ajouter en source <b>Navigateur</b>, dans OBS Studio comme dans Streamlabs Desktop.</p></div></details>
       <details><summary>Comment sont gérées les pubs Twitch dans les POV ?</summary><div><p>Les pubs passent normalement. Si une pub reste bloquée, l’application relance le lecteur toute seule, sans cliquer dessus. Elle ne bloque jamais les publicités.</p></div></details>
-      <details><summary>Comment mettre à jour ?</summary><div><p>Il n’y a rien à faire : l’application vérifie les mises à jour au lancement puis toutes les 4 heures, et les installe à sa fermeture.</p></div></details>
+      <details><summary>Comment mettre à jour ?</summary><div><p>Il n’y a rien à faire : à chaque lancement, l’application installe la dernière version toute seule. Pendant l’utilisation, elle vérifie toutes les 30 minutes et te propose d’installer, sans jamais redémarrer en plein live.</p></div></details>
       <details><summary>Comment la désinstaller ?</summary><div><p>Paramètres › Applications › Streampack Kaelyx › Désinstaller. Tes réglages sont conservés ; <a href="securite.html#desinstaller">voici comment tout supprimer</a>.</p></div></details>
       <details><summary>J’ai un problème, à qui m’adresser ?</summary><div><p>Consulte la check-list de la console, puis la page <a href="support.html">Support</a>.</p></div></details>
     </div>
@@ -317,7 +320,7 @@
         <li><a href="./#overlays">Overlays</a></li>
         <li><a href="securite.html">Installation & sécurité</a></li>
         <li><a href="changelog.html">Changelog</a></li>
-        <li><a href="https://github.com/DevYouen/streampack-kaelyx/blob/main/LISEZMOI.md">Documentation</a></li>
+        <li><a href="documentation.html">Documentation</a></li>
       </ul></nav>
       <nav aria-label="Aide"><h2>Aide</h2><ul>
         <li><a href="./#faq">FAQ</a></li>

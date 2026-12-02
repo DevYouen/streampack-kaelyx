@@ -1,0 +1,71 @@
+{
+ "v1.0.20": [
+  "Jeton Twitch chiffré sur le PC (protection de données de Windows)",
+  "Nouveau son d’alerte original ; votre propre son reste prioritaire dans Documents\\Streampack Kaelyx\\sounds",
+  "Polices intégrées aux overlays : plus aucune requête vers Google",
+  "Licence de l’application incluse ; explications sur l’autorisation Twitch dans la console",
+  "Les lecteurs Twitch ne sont plus trompés sur leur visibilité ; les pubs figées restent débloquées automatiquement"
+ ],
+ "v1.0.19": [
+  "Pubs Twitch figées débloquées, durée de la transition des POV réglable"
+ ],
+ "v1.0.18": [
+  "Pubs Twitch qui ne bloquent plus les POV, relais à la demande, optimisations"
+ ],
+ "v1.0.17": [
+  "POV qui démarrent seules, son des POV en dB avec plafond garanti, téléchargement de la transition"
+ ],
+ "v1.0.16": [
+  "Stinger .webm à jour (nouvelle transition) et bouton de téléchargement dans l'admin"
+ ],
+ "v1.0.15": [
+  "Plus de décalage quand on clique sur les boutons et interrupteurs de l'admin"
+ ],
+ "v1.0.14": [
+  "Sondage par le chat, message du chat à l'écran, joueur du match, replay instantané via OBS, arbre de tournoi, check-list avant le live"
+ ],
+ "v1.0.13": [
+  "Scoreboard, lower third, alertes, roster, casters, overlay joueur, cadre webcam, ticker et chat au nouveau style",
+  "Raccourcis globaux, Stream Deck, programme, sponsors, objectif, logos d'équipes, envoi de photos avec recadrage, aperçu privé, configurations enregistrées"
+ ],
+ "v1.0.12": [
+  "Scènes sans les rayons « soleil » autour du logo"
+ ],
+ "v1.0.11": [
+  "Fond soie temps réel, compte à rebours en volets, titres lettre par lettre, transition avec traînées et logo 3D",
+  "Soie animée dans la transition, compte à rebours qui monte en énergie, vague lumineuse sur les titres, photo des joueurs dans les plaques"
+ ],
+ "v1.0.10": [
+  "Guide intégré, raccourcis live, scènes et POV retravaillées, nouvelle transition logo"
+ ],
+ "v1.0.9": [
+  "Nouvelle interface admin (régie, multivue, Ctrl+K, barre de titre, présence OBS)"
+ ],
+ "v1.0.8": [
+  "Volume par défaut de chaque POV"
+ ],
+ "v1.0.7": [
+  "Transition logo au clic « Mettre en grand », durée ≈ 3 s"
+ ],
+ "v1.0.6": [
+  "Recherche de mise à jour au lancement (façon Discord)"
+ ],
+ "v1.0.5": [
+  "Fond animé aux couleurs Kaelyx derrière les POV"
+ ],
+ "v1.0.4": [
+  "POV joueurs avec éditeur de mise en page"
+ ],
+ "v1.0.3": [
+  "Mises à jour depuis l'admin et aperçus hors OBS"
+ ],
+ "v1.0.2": [
+  "Mot de passe admin et logo blanc par défaut"
+ ],
+ "v1.0.1": [
+  "Corrige la publication en double sur GitHub"
+ ],
+ "v1.0.0": [
+  "Application de bureau avec mises à jour automatiques"
+ ]
+}

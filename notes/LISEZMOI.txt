@@ -1,0 +1,3 @@
+Notes de version : avant de pousser le tag vX.Y.Z, crée notes/vX.Y.Z.md (quelques lignes en Markdown).
+Elles s'affichent sur la page GitHub de la version et dans le changelog du site.
+Pense aussi à ajouter la même entrée dans docs/notes.json (historique affiché par docs/changelog.html).
