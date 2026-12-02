@@ -10,7 +10,8 @@
 </style>
 </head>
 <body>
-<!-- Fenêtre cachée de l'application de bureau : la POV d'un joueur en plein cadre, capturée pour les replays (son coupé côté PC) -->
+<!-- Fenêtre cachée de l'application de bureau : la POV d'un joueur en plein cadre (lecteur officiel Twitch ou VDO.Ninja),
+     capturée pour le relais vers /pov (son limité) et les replays. Le son est coupé côté PC : seule la capture l'entend. -->
 <div id="v"></div>
 <script src="/js/kx.js"></script>
 <script>
@@ -24,7 +25,9 @@ function sourceOf(p) {
   const c = channelOf(p);
   return c ? { type: 'twitch', id: c } : null;
 }
-let key = '', player = null, frame = null;
+let key = '', src = null, player = null, frame = null;
+// Lecture : relancée toutes les 5 s par l'application tant qu'elle ne repart pas (jamais besoin d'un clic du caster)
+let stuck = 0, offline = false, offlineAt = 0, playingAt = 0;
 const box = document.getElementById('v');
 function loadTwitch() {
   return new Promise(ok => {
@@ -34,7 +37,7 @@ function loadTwitch() {
     document.head.appendChild(s);
   });
 }
-// Qualité Twitch la plus proche de la capture (inutile de télécharger du 1080p pour un replay en 720p)
+// Qualité Twitch la plus proche de la capture (inutile de télécharger du 1080p pour un relais en 720p)
 function pickQuality() {
   try {
     const qs = player.getQualities() || [];
@@ -45,38 +48,63 @@ function pickQuality() {
     if (want && player.getQuality() !== want) player.setQuality(want);
   } catch {}
 }
-async function build(src) {
-  box.innerHTML = ''; player = null; frame = null;
-  if (!src) { box.innerHTML = '<div class="msg">Pas de POV Twitch ou VDO.Ninja pour ce joueur</div>'; return; }
-  if (src.type === 'vdo') {
+async function build(s) {
+  box.innerHTML = ''; player = null; frame = null; stuck = 0; offline = false;
+  if (!s) { box.innerHTML = '<div class="msg">Pas de POV Twitch ou VDO.Ninja pour ce joueur</div>'; return; }
+  if (s.type === 'vdo') {
     frame = document.createElement('iframe');
     frame.allow = 'autoplay; fullscreen';
-    frame.src = `https://vdo.ninja/?view=${encodeURIComponent(src.id)}&cleanoutput&noheader&autoplay`;
+    frame.src = `https://vdo.ninja/?view=${encodeURIComponent(s.id)}&cleanoutput&noheader&autoplay`;
     box.appendChild(frame);
     return;
   }
   await loadTwitch();
+  if (src !== s) return; // source changée pendant le chargement
   const inner = document.createElement('div'); inner.id = 'tw' + Date.now(); inner.style.cssText = 'position:absolute;inset:0';
   box.appendChild(inner);
   if (window.Twitch && Twitch.Player) {
-    player = new Twitch.Player(inner.id, { channel: src.id, width: '100%', height: '100%', parent: [location.hostname], autoplay: true, muted: false });
-    player.addEventListener(Twitch.Player.PLAYING, () => { kxKick(); setTimeout(pickQuality, 1500); });
+    const P = Twitch.Player;
+    player = new P(inner.id, { channel: s.id, width: '100%', height: '100%', parent: [location.hostname], autoplay: true, muted: false });
+    const me = player;
+    const on = (ev, fn) => ev && me.addEventListener(ev, (...a) => { if (player === me) fn(...a); });
+    on(P.READY, () => kxKick());
+    on(P.PLAYING, () => { stuck = 0; offline = false; playingAt = Date.now(); kxKick(); setTimeout(pickQuality, 1500); });
+    on(P.OFFLINE, () => { offline = true; offlineAt = Date.now(); });
+    on(P.ONLINE, () => { offline = false; try { me.play(); } catch {} });
+    on(P.ENDED, () => { try { me.play(); } catch {} });
+    // Lecture avec le son refusée par le navigateur : on démarre en muet puis kxKick remet le son (la capture l'entend)
+    on(P.PLAYBACK_BLOCKED, () => { try { me.setMuted(true); me.play(); } catch {} });
   } else {
-    inner.innerHTML = `<iframe src="https://player.twitch.tv/?channel=${encodeURIComponent(src.id)}&parent=${location.hostname}&muted=false&autoplay=true" allow="autoplay; fullscreen"></iframe>`;
+    inner.innerHTML = `<iframe src="https://player.twitch.tv/?channel=${encodeURIComponent(s.id)}&parent=${location.hostname}&muted=false&autoplay=true" allow="autoplay; fullscreen"></iframe>`;
   }
 }
-// Relancé régulièrement par l'application : son au maximum dans la capture (la fenêtre reste muette sur le PC), lecture en cours
+/* Appelé toutes les 5 s par l'application (avec les droits d'un clic : aucune restriction de lecture automatique).
+   Son au maximum dans la capture (le limiteur s'occupe du niveau), lecture relancée si elle est en pause ou arrêtée.
+   Réponse : 'ok' | 'retry' | 'offline' | 'click' (l'application clique au centre du lecteur, ex. avertissement « contenu
+   pour adultes » ou bouton de lecture) | 'rebuilt' (lecteur recréé après 30 s sans lecture). */
 window.kxKick = () => {
   try {
-    if (player) { player.setMuted(false); player.setVolume(1); if (player.isPaused()) player.play(); pickQuality(); }
-    if (frame) { frame.contentWindow.postMessage({ mute: false }, '*'); frame.contentWindow.postMessage({ volume: 1 }, '*'); }
-  } catch {}
+    if (frame) { frame.contentWindow.postMessage({ mute: false }, '*'); frame.contentWindow.postMessage({ volume: 1 }, '*'); return 'ok'; }
+    if (!player) return src && src.type === 'twitch' && !box.firstChild ? (build(src), 'rebuilt') : 'none';
+    player.setMuted(false); player.setVolume(1);
+    const paused = player.isPaused(), ended = player.getEnded && player.getEnded();
+    if (!paused && !ended) { stuck = 0; pickQuality(); return 'ok'; }
+    if (offline) { // chaîne hors ligne : le lecteur repart tout seul à l'événement ONLINE ; filet de sécurité toutes les 2 min
+      if (Date.now() - offlineAt > 120000) { build(src); return 'rebuilt'; }
+      return 'offline';
+    }
+    player.play();
+    stuck++;
+    if (stuck === 2 || stuck === 4) return 'click';
+    if (stuck >= 6) { build(src); return 'rebuilt'; }
+    return 'retry';
+  } catch { return 'retry'; }
 };
 KX.on('state', st => {
-  const src = sourceOf((st.players || []).find(p => p.id === PID));
-  const k = JSON.stringify(src);
+  const s = sourceOf((st.players || []).find(p => p.id === PID));
+  const k = JSON.stringify(s);
   if (k === key) return;
-  key = k; build(src);
+  key = k; src = s; build(s);
 });
 </script>
 </body>

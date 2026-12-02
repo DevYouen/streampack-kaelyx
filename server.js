@@ -51,18 +51,21 @@ const DEFAULTS = {
   // Arbre de tournoi (/tournoi) : size équipes (4, 8 ou 16), size - 1 matchs ; seuls les noms du 1er tour sont saisis
   bracket: { title: 'Tournoi', size: 8, matches: [] },
   // Replay des POV (application de bureau) : les `seconds` dernières secondes de chaque POV, rejouées dans /pov
-  // who : 'slots' (POV à l'écran) | 'all' (tous les joueurs) ; quality : '720' | '1080' ; save : copie MP4 dans Documents\…\replays
+  // who : 'slots' (POV à l'écran) | 'all' (tous les joueurs) ; save : copie MP4 dans Documents\…\replays
+  // quality : '720' | '720-60' | '1080' | '1080-60' (image capturée, aussi celle du relais des POV vers /pov)
   povrec: { enabled: false, seconds: 30, quality: '720', who: 'slots', slow: false, sound: true, volume: 80, save: false },
   // Desk caster : 1 à 3 casters, plein écran (/caster) ou petites cams sur le jeu (/caster/pip)
   casters: { kicker: 'Desk', title: 'Analyse', showScore: true, pipPos: 'tr', pipSize: 'm', list: [] },
   // Cadre webcam seul (/cam) : la source OBS fait la taille du cadre
   camframe: { w: 640, h: 360, name: '', sub: '' },
   // POV joueurs (/pov) : mises en page libres (éditeur glisser-déposer) + joueurs affectés aux emplacements
-  pov: { visible: true, live: 'duo', audio: 'main', transition: 'logo', slots: [], layouts: [] }
+  // relay : l'application de bureau lit les POV et les envoie à /pov avec le son limité (plafond en dB garanti)
+  pov: { visible: true, live: 'duo', audio: 'main', transition: 'logo', relay: true, slots: [], layouts: [] }
 };
+// Son de la POV : povGain (dB, -30 à +12) puis limiteur à povCeil (dBFS, -60 à 0 : niveau maximum jamais dépassé) ; povMute : coupé
 const PLAYER = { id: '', pseudo: '', role: 'Joueur', game: '', photo: '', twitch: '', x: '',
   camVisible: true, camPos: 'bl', camSize: 'm', showTag: true, showTicker: false, showSocial: true,
-  povSource: 'twitch', povChannel: '', povVdo: '', povVolume: 100, povMute: false }; // volume par défaut de la POV (0 à 100) et coupure
+  povSource: 'twitch', povChannel: '', povVdo: '', povGain: 0, povCeil: -12, povMute: false };
 // POV : 'twitch' (live du joueur : povChannel, sinon champ twitch), 'vdo' (envoi direct VDO.Ninja, identifiant povVdo) ou 'obs' (trou transparent)
 // Élément d'une mise en page POV, en pixels du 1920 × 1080. kind : pov | plate | cam | logo ; slot : n° de POV (0 = principale)
 const POV_ITEM = { id: '', kind: 'pov', slot: 0, x: 0, y: 0, w: 480, h: 270 };
@@ -84,6 +87,7 @@ const POV_PRESETS = [
     it('logo', 0, 912, 492, 96, 96)] }
 ];
 const clampN = (v, a, b) => Math.min(b, Math.max(a, Math.round(Number(v) || 0)));
+const clampHalf = (v, a, b) => Math.min(b, Math.max(a, Math.round((Number(v) || 0) * 2) / 2)); // pas de 0,5 (dB)
 const ROW = { name: '', elims: 0, points: 0 };
 const CASTER = { name: '', handle: '', role: 'Caster' };
 
@@ -97,7 +101,16 @@ function fill(def, v) {
 }
 function normalize(s) {
   const out = fill(DEFAULTS, s);
-  out.players = out.players.filter(isObj).map(p => fill(PLAYER, p)).filter(p => p.id);
+  out.players = out.players.filter(isObj).map(raw => {
+    const p = fill(PLAYER, raw);
+    // Ancien réglage (volume 0 à 100 %) : converti une fois en gain équivalent, en dB
+    if (raw.povGain === undefined && typeof raw.povVolume === 'number') {
+      if (raw.povVolume > 0) p.povGain = clampHalf(20 * Math.log10(raw.povVolume / 100), -30, 12);
+      else p.povMute = true;
+    }
+    delete p.povVolume;
+    return p;
+  }).filter(p => p.id);
   out.scoreboard.rows = out.scoreboard.rows.filter(isObj).map(r => fill(ROW, r));
   out.casters.list = out.casters.list.filter(isObj).map(c => fill(CASTER, c)).slice(0, 3);
   out.ticker.items = out.ticker.items.map(x => String(x ?? ''));
@@ -131,13 +144,14 @@ function normalize(s) {
   br.matches = Array.from({ length: br.size - 1 }, (_, i) => { const m = fill(MATCH, isObj(br.matches[i]) ? br.matches[i] : {}); m.sa = clampN(m.sa, 0, 99); m.sb = clampN(m.sb, 0, 99); return m; });
   out.goal.current = clampN(out.goal.current, 0, 1e7); out.goal.target = clampN(out.goal.target, 1, 1e7);
   const pr = out.povrec; pr.seconds = clampN(pr.seconds, 10, 60); pr.volume = clampN(pr.volume, 0, 100);
-  if (!['720', '1080'].includes(String(pr.quality))) pr.quality = '720'; pr.quality = String(pr.quality);
+  if (!['720', '720-60', '1080', '1080-60'].includes(String(pr.quality))) pr.quality = '720'; pr.quality = String(pr.quality);
   if (!['slots', 'all'].includes(pr.who)) pr.who = 'slots';
   if (!['main', 'none', 'all'].includes(pv.audio)) pv.audio = 'main';
   if (!['logo', 'sweep', 'fade', 'none'].includes(pv.transition)) pv.transition = 'logo';
   for (const p of out.players) {
     if (!['twitch', 'vdo', 'obs'].includes(p.povSource)) p.povSource = 'twitch';
-    p.povVolume = clampN(p.povVolume, 0, 100);
+    p.povGain = clampHalf(p.povGain, -30, 12);
+    p.povCeil = clampHalf(p.povCeil, -60, 0);
     // Identifiant VDO.Ninja propre au joueur, impossible à deviner (quiconque le connaît peut voir son écran)
     if (!/^[a-z0-9]{12,40}$/.test(p.povVdo)) p.povVdo = 'kx' + crypto.randomBytes(9).toString('hex');
   }
@@ -299,7 +313,9 @@ function doAction(name, arg) { const f = ACTIONS[name]; if (!f) return false; re
 /* ---------- Replay des POV ----------
    L'enregistrement tourne dans l'application de bureau (electron/povrec.js, branché par setPovRec) ; ici : clips et lecture. */
 let povrec = null;                                   // { clip(id, seconds) -> Promise<{ buf, duration }> }
-let povStatus = { supported: false, list: [], playing: null };
+// Dans l'application de bureau, le relais est annoncé dès le démarrage : un overlay qui se connecte avant qu'il soit prêt
+// attend (lecteur muet) au lieu de jouer le son sans limiteur
+let povStatus = { supported: !!process.env.KX_DESKTOP, list: [], playing: null };
 const povClips = new Map();                          // n° -> { buf, at }
 let povEndT = null;
 const povSend = () => broadcast('povrec', povStatus);
@@ -503,6 +519,26 @@ async function handle(req, res) {
     catch { return send(res, 400, { error: 'json invalide' }); }
   }
 
+  // Relais des POV (application de bureau) : l'overlay /pov envoie son offre WebRTC et reçoit l'image + le son limité.
+  // Sans mot de passe (les overlays ne sont pas connectés), mais seulement depuis ce PC et jamais depuis une page web d'un autre site.
+  if (p === '/api/povlive' && req.method === 'POST') {
+    const org = req.headers.origin;
+    if (org && !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(org)) return send(res, 403, { error: 'origine refusée' });
+    let b; try { b = await readBody(req); } catch { return send(res, 400, { error: 'json invalide' }); }
+    if (!povrec || !povrec.relayOffer) return send(res, 503, { error: 'relais disponible dans l’application de bureau' });
+    if (state.pov.relay === false) return send(res, 503, { error: 'relais désactivé' });
+    const id = String(b.id || ''), cid = String(b.cid || ''), sdp = String(b.sdp || '');
+    if (!state.players.some(x => x.id === id) || !/^[a-z0-9]{6,40}$/i.test(cid) || !sdp.startsWith('v=0') || sdp.length > 30000) return send(res, 400, { error: 'demande invalide' });
+    try { return send(res, 200, { sdp: await povrec.relayOffer(id, cid, sdp, { preview: !!b.preview }) }); }
+    catch (e) { return send(res, e.code === 404 ? 404 : 409, { error: e.message }); }
+  }
+  if (p === '/api/povlive/close' && req.method === 'POST') {
+    let b; try { b = await readBody(req); } catch { return send(res, 400, { error: 'json invalide' }); }
+    const cid = String(b.cid || '');
+    if (povrec && povrec.relayClose && /^[a-z0-9]{6,40}$/i.test(cid)) povrec.relayClose(cid);
+    return send(res, 200, { ok: true });
+  }
+
   // --- Connexion à l'admin ---
   if (p === '/api/auth' && req.method === 'GET') return send(res, 200, { ok: loggedIn(req) });
   if (p === '/api/login' && req.method === 'POST') {
@@ -687,6 +723,8 @@ module.exports.broadcast = broadcast;
 module.exports.setUpdater = u => { updater = u; };
 module.exports.setPovRec = r => { povrec = r; povStatus.supported = !!r; povSend(); };
 module.exports.povrecStatus = s => { Object.assign(povStatus, s, { supported: !!povrec }); povSend(); };
+// Niveaux du son des POV après limiteur (dBFS, dix fois par seconde) : vu-mètres de l'admin
+module.exports.povMeter = list => broadcast('povmeter', list);
 module.exports.action = doAction;
 module.exports.chatIn = m => pollVote(m); // tests : simule un message du chat
 module.exports.getState = () => state;

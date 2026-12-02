@@ -60,6 +60,10 @@
     transition: left var(--pv-t) var(--pv-ease), top var(--pv-t) var(--pv-ease), width var(--pv-t) var(--pv-ease), height var(--pv-t) var(--pv-ease), --c var(--pv-t) var(--pv-ease); }
   .pv .inner { position: absolute; left: 50%; top: 50%; width: 1280px; height: 720px; transform-origin: center; transition: transform var(--pv-t) var(--pv-ease); }
   .pv .inner iframe { width: 100%; height: 100%; border: 0; display: block; }
+  /* Deux couches : lecteur natif (Twitch / VDO.Ninja, image de secours) et relais de l'application (image + son limité) par-dessus */
+  .pv .inner .nat, .pv .inner video.rl { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .pv .inner video.rl { object-fit: cover; background: transparent; opacity: 0; transition: opacity .35s ease; pointer-events: none; }
+  .pv .inner video.rl.on { opacity: 1; }
   .pv.off { visibility: hidden; left: -4000px !important; transition: none; }
   .pv.noanim, .pv.noanim .inner, .instant .pv, .instant .pv .inner { transition: none !important; }
   .pv.pop { animation: pvPop .8s var(--kx-out) both; }
@@ -193,9 +197,14 @@
 const FORCE = new URLSearchParams(location.search).get('layout');
 const OBS = !!window.obsstudio;             // dans OBS : aucune indication d'aide à l'écran
 const SHOW_HINTS = !OBS;                    // aperçu admin / navigateur : on montre les emplacements vides et les sources OBS
-const pool = new Map();                     // id joueur -> { el, player, channel }
+// Aperçu de l'admin (page dans un cadre) : image allégée et jamais de son. Le son des POV ne sort que dans OBS / Streamlabs
+// (sinon il passerait aussi par le son du PC, sans limiteur, et risquerait d'être capturé une deuxième fois).
+const PREVIEW = window.parent !== window;
+const pool = new Map();                     // id joueur -> lecteur (voir ensurePlayer)
 let twitchReady = null;
 let gen = 0;                                // ignore les placements d'un rendu dépassé
+const CID = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => (b % 36).toString(36)).join('');
+let cidN = 0, natN = 0;
 
 function loadTwitch() {
   if (twitchReady) return twitchReady;
@@ -220,50 +229,236 @@ function sourceOf(p) {
   const c = channelOf(p);
   return c ? { type: 'twitch', id: c } : null;
 }
+/* ---------- Lecteurs des POV ----------
+   Avec l'application de bureau (relais activé, par défaut) : l'application lit la POV avec le lecteur officiel, fait passer
+   son son dans un limiteur (gain + plafond en dB réglés dans Admin › POV) et envoie ici l'image et le son limité (WebRTC
+   local). C'est la seule façon de garantir le plafond : le son d'un lecteur Twitch intégré ne peut pas être traité par la page.
+   En attendant le relais (ou s'il tombe), le lecteur natif s'affiche MUET : jamais de son non limité.
+   Sans l'application (ou relais désactivé) : lecteur natif avec le son, gain appliqué comme volume (pas de plafond garanti).
+   Tout démarre et redémarre seul : chien de garde toutes les 5 s, sans jamais attendre un clic dans le lecteur. */
+let relay = { supported: false, list: [] };   // état envoyé par l'application de bureau (événement povrec)
+const relayWanted = () => !KX.mv && relay.supported && lastSt?.pov?.relay !== false;
+function onRelay(d) { relay = d || relay; for (const e of pool.values()) syncMode(e); }
+if (!KX.mv) { fetch('/api/povrec').then(r => r.json()).then(onRelay).catch(() => {}); KX.on('povrec', onRelay); }
+
 // Lecteur d'un joueur : créé une fois, puis seulement déplacé (pas de rechargement quand il change de place)
 async function ensurePlayer(p, src) {
   const key = src.type + ':' + src.id;
   let e = pool.get(p.id);
   if (e && e.key === key) return e;
-  if (e) { e.el.remove(); pool.delete(p.id); }
+  if (e) { dispose(e); pool.delete(p.id); }
   const el = document.createElement('div');
   el.className = 'pv off';
-  const inner = document.createElement('div'); inner.className = 'inner'; inner.id = 'pv-' + p.id + '-' + Date.now();
-  el.appendChild(inner);
+  const inner = document.createElement('div'); inner.className = 'inner';
+  const video = document.createElement('video'); video.className = 'rl'; video.autoplay = true; video.playsInline = true; video.muted = true;
+  inner.appendChild(video); el.appendChild(inner);
   document.getElementById('players').appendChild(el);
-  e = { el, inner, key, type: src.type, player: null, frame: null, muted: true, volume: 1 };
+  e = { el, inner, video, key, src, pid: p.id, cid: CID + (++cidN), nat: null, player: null, frame: null, rtc: null, relayLive: false,
+    audible: false, gain: 1, stuck: 0, offline: false, offlineAt: 0, blocked: false, forcedMute: false, seq: 0, nextTry: 0, hideT: 0, natT: 0, frozenT: 0 };
+  for (const ev of ['loadeddata', 'playing', 'resize']) video.addEventListener(ev, () => goLive(e));
   pool.set(p.id, e);
-  if (src.type === 'vdo') {
-    // VDO.Ninja : flux direct envoyé par le joueur (lien généré dans Admin > POV), sans interface
-    const f = document.createElement('iframe');
-    f.allow = 'autoplay; fullscreen';
-    f.src = `https://vdo.ninja/?view=${encodeURIComponent(src.id)}&cleanoutput&noheader&autoplay`;
-    f.onload = () => applyMute(e);
-    inner.appendChild(f); e.frame = f;
-    return e;
-  }
-  await loadTwitch();
-  if (pool.get(p.id) !== e) return e; // remplacé entre-temps
-  if (window.Twitch?.Player) {
-    e.player = new Twitch.Player(inner.id, { channel: src.id, width: '100%', height: '100%', parent: [location.hostname], autoplay: true, muted: true });
-    e.player.addEventListener(Twitch.Player.READY, () => applyMute(e));
-  } else {
-    inner.innerHTML = `<iframe src="https://player.twitch.tv/?channel=${encodeURIComponent(src.id)}&parent=${location.hostname}&muted=true&autoplay=true" allow="autoplay; fullscreen"></iframe>`;
-  }
+  syncMode(e);
   return e;
 }
-// Son d'une POV : coupé ou non, et volume du joueur (Admin > POV > Volumes)
-function applyMute(e) {
-  const off = e.muted || e.volume <= 0;
+function dispose(e) {
+  if (e.rtc) relayBye(e);
+  rtcStop(e); natStop(e);
+  clearTimeout(e.natT); clearTimeout(e.frozenT); clearTimeout(e.hideT);
+  e.el.remove();
+}
+// Relais voulu : on le (re)demande, au plus toutes les 5 s ; sinon lecteur natif avec le son
+function syncMode(e) {
+  if (pool.get(e.pid) !== e) return;
+  if (relayWanted()) {
+    if (!e.rtc && Date.now() >= e.nextTry) { if (!e.relayLive && !e.nat) natStart(e); rtcStart(e); }
+  } else if (e.rtc || e.relayLive || !e.nat) { rtcStop(e); hideRelay(e); natStart(e); }
+  applyAudio(e);
+}
+
+/* Lecteur natif : Twitch (lecteur officiel) ou VDO.Ninja */
+function natStart(e) {
+  if (e.nat) return;
+  const d = document.createElement('div'); d.className = 'nat'; d.id = 'pvn-' + e.pid.replace(/[^\w-]/g, '') + '-' + (++natN);
+  e.inner.insertBefore(d, e.inner.firstChild);
+  Object.assign(e, { nat: d, player: null, frame: null, stuck: 0, offline: false, blocked: false });
+  if (e.src.type === 'vdo') {
+    // VDO.Ninja : flux direct envoyé par le joueur (lien généré dans Admin > POV), sans interface ; se reconnecte tout seul
+    const f = document.createElement('iframe');
+    f.allow = 'autoplay; fullscreen';
+    f.src = `https://vdo.ninja/?view=${encodeURIComponent(e.src.id)}&cleanoutput&noheader&autoplay`;
+    f.onload = () => applyAudio(e);
+    d.appendChild(f); e.frame = f;
+    return;
+  }
+  loadTwitch().then(() => {
+    if (e.nat !== d) return; // arrêté ou remplacé entre-temps
+    if (!window.Twitch?.Player) {
+      d.innerHTML = `<iframe src="https://player.twitch.tv/?channel=${encodeURIComponent(e.src.id)}&parent=${location.hostname}&muted=true&autoplay=true" allow="autoplay; fullscreen"></iframe>`;
+      return;
+    }
+    const P = Twitch.Player;
+    // Démarre toujours en muet (lecture automatique acceptée partout) ; le son est remis ensuite si la POV doit être entendue
+    const pl = new P(d.id, { channel: e.src.id, width: '100%', height: '100%', parent: [location.hostname], autoplay: true, muted: true });
+    e.player = pl;
+    const on = (ev, fn) => ev && pl.addEventListener(ev, () => { if (e.player === pl) fn(); });
+    on(P.READY, () => { applyAudio(e); try { pl.play(); } catch {} });
+    on(P.PLAYING, () => { e.stuck = 0; e.offline = false; if (!e.relayLive) hideRelay(e); });
+    on(P.OFFLINE, () => { e.offline = true; e.offlineAt = Date.now(); });
+    on(P.ONLINE, () => { e.offline = false; try { pl.play(); } catch {} });
+    on(P.ENDED, () => { try { pl.play(); } catch {} });
+    // Le navigateur refuse la lecture avec le son : on repart en muet, le chien de garde retentera le son dans 5 s
+    on(P.PLAYBACK_BLOCKED, () => { e.blocked = true; try { pl.setMuted(true); pl.play(); } catch {} });
+  });
+}
+function natStop(e) { if (!e.nat) return; e.nat.remove(); Object.assign(e, { nat: null, player: null, frame: null }); }
+function natVolume(e, vol) { // vol : 0 = muet, sinon 0 à 1
+  const off = vol <= 0;
   try {
-    if (e.type === 'vdo') { const w = e.frame?.contentWindow; w?.postMessage({ mute: off }, '*'); if (!off) w?.postMessage({ volume: e.volume }, '*'); } // API iframe de VDO.Ninja
-    else { e.player?.setMuted(off); if (!off) e.player?.setVolume(e.volume); }
+    if (e.frame) { const w = e.frame.contentWindow; w?.postMessage({ mute: off }, '*'); if (!off) w?.postMessage({ volume: vol }, '*'); } // API iframe de VDO.Ninja
+    else if (e.player) { e.player.setMuted(off); if (!off) e.player.setVolume(vol); }
   } catch {}
 }
-function setMuted(e, muted, volume = e.volume) {
-  if (e.muted === muted && e.volume === volume) return;
-  e.muted = muted; e.volume = volume; applyMute(e);
+// Relance d'un lecteur natif en pause ou arrêté (pas de clic possible dans OBS / Streamlabs : tout se fait par le code)
+function natKick(e) {
+  const pl = e.player; if (!e.nat || !pl) return; // VDO.Ninja : se reconnecte tout seul
+  try {
+    if (e.blocked) { e.blocked = false; applyAudio(e); }
+    const paused = pl.isPaused(), ended = pl.getEnded && pl.getEnded();
+    if (!paused && !ended) { e.stuck = 0; return; }
+    if (e.offline) { if (Date.now() - e.offlineAt > 120000) { natStop(e); natStart(e); } return; } // repart seul quand la chaîne revient
+    pl.play();
+    if (++e.stuck >= 4) { natStop(e); natStart(e); } // 20 s sans lecture : lecteur recréé
+  } catch {}
 }
+
+/* Relais de l'application (WebRTC local, réception seule) */
+const sdpStereo = sdp => sdp.replace(/a=fmtp:(\d+) ([^\r\n]*)/g, (m, pt, p) => new RegExp('a=rtpmap:' + pt + ' opus/', 'i').test(sdp) && !/stereo=1/.test(p)
+  ? `a=fmtp:${pt} ${p};stereo=1;sprop-stereo=1;maxaveragebitrate=256000` : m);
+const iceDone = (pc, ms) => new Promise(ok => {
+  if (pc.iceGatheringState === 'complete') return ok();
+  const f = () => { if (pc.iceGatheringState === 'complete') { pc.removeEventListener('icegatheringstatechange', f); ok(); } };
+  pc.addEventListener('icegatheringstatechange', f);
+  setTimeout(ok, ms);
+});
+async function rtcStart(e) {
+  rtcStop(e);
+  const pc = new RTCPeerConnection({ iceServers: [], bundlePolicy: 'max-bundle' });
+  const r = { pc, seq: ++e.seq, at: Date.now(), bytes: -1, still: 0 };
+  e.rtc = r;
+  try {
+    const vt = pc.addTransceiver('video', { direction: 'recvonly' });
+    pc.addTransceiver('audio', { direction: 'recvonly' });
+    try { // H.264 en premier : encodage par la carte graphique côté application
+      const cs = RTCRtpReceiver.getCapabilities('video').codecs, h = cs.filter(c => /h264/i.test(c.mimeType));
+      if (h.length) vt.setCodecPreferences([...h, ...cs.filter(c => !/h264/i.test(c.mimeType))]);
+    } catch {}
+    const ms = new MediaStream();
+    pc.ontrack = ev => {
+      if (e.rtc !== r) return;
+      if (!ms.getTracks().includes(ev.track)) ms.addTrack(ev.track);
+      if (e.video.srcObject !== ms) e.video.srcObject = ms;
+      applyAudio(e); playRelay(e);
+    };
+    pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'failed' || pc.connectionState === 'closed') rtcLost(e, r); });
+    const off = await pc.createOffer();
+    off.sdp = sdpStereo(off.sdp);
+    await pc.setLocalDescription(off);
+    await iceDone(pc, 2000);
+    if (e.rtc !== r) return;
+    const res = await fetch('/api/povlive', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: e.pid, cid: e.cid, sdp: pc.localDescription.sdp, preview: PREVIEW }) });
+    const j = await res.json().catch(() => ({}));
+    if (e.rtc !== r) return;
+    if (!res.ok || !j.sdp) throw new Error(j.error || 'relais indisponible');
+    await pc.setRemoteDescription({ type: 'answer', sdp: j.sdp });
+  } catch { rtcLost(e, r); }
+}
+// Relais perdu ou refusé : image de secours (lecteur natif muet), nouvel essai dans 5 s
+function rtcLost(e, r) {
+  if (e.rtc !== r) return;
+  const wasLive = e.relayLive;
+  rtcStop(e, wasLive);
+  e.nextTry = Date.now() + 5000;
+  if (pool.get(e.pid) === e) natStart(e);
+  applyAudio(e);
+}
+function rtcStop(e, keepFrame = false) {
+  const r = e.rtc;
+  e.rtc = null; e.relayLive = false;
+  if (r) try { r.pc.close(); } catch {}
+  // Dernière image du relais gardée à l'écran le temps que le lecteur natif démarre (pas de noir)
+  if (keepFrame) { clearTimeout(e.frozenT); e.frozenT = later(() => hideRelay(e), 8000); }
+  else hideRelay(e);
+}
+function hideRelay(e) {
+  if (e.relayLive) return;
+  clearTimeout(e.frozenT);
+  e.video.classList.remove('on');
+  if (!e.rtc) { e.video.pause(); e.video.srcObject = null; }
+}
+function relayBye(e) { try { navigator.sendBeacon('/api/povlive/close', JSON.stringify({ cid: e.cid })); } catch {} }
+// Première image du relais : il passe devant, le lecteur natif est libéré peu après
+function goLive(e) {
+  const v = e.video;
+  if (!e.rtc || e.relayLive || v.readyState < 2 || !v.videoWidth) return;
+  e.relayLive = true;
+  clearTimeout(e.frozenT);
+  v.classList.add('on');
+  applyAudio(e); playRelay(e);
+  clearTimeout(e.natT);
+  e.natT = later(() => { if (e.relayLive) natStop(e); }, 1500);
+}
+function playRelay(e) {
+  const v = e.video; if (!v.srcObject) return;
+  const p = v.play();
+  if (p && p.catch) p.catch(err => {
+    // Lecture avec le son refusée : on joue en muet, le chien de garde retente le son toutes les 5 s
+    if (err && err.name === 'NotAllowedError' && !v.muted) { e.forcedMute = true; v.muted = true; v.play().catch(() => {}); }
+  });
+}
+
+// Son d'une POV. Relais : son déjà limité par l'application, le lecteur natif reste muet. Sans relais : volume du lecteur.
+function applyAudio(e) {
+  const hear = e.audible && !PREVIEW;
+  if (e.relayLive) {
+    const m = !hear || e.forcedMute;
+    if (e.video.muted !== m) e.video.muted = m;
+    e.video.volume = 1;
+  }
+  natVolume(e, !e.relayLive && !relayWanted() && hear ? e.gain : 0);
+}
+function setAudible(e, audible, p) {
+  e.audible = audible;
+  if (p) e.gain = Math.min(1, Math.pow(10, (Number(p.povGain) || 0) / 20)); // sans relais : atténuation seulement
+  applyAudio(e);
+}
+
+// Chien de garde : toutes les 5 s, chaque POV qui n'avance plus est relancée (relais, lecteur natif, son refusé)
+async function keepAlive(e) {
+  if (pool.get(e.pid) !== e) return;
+  const r = e.rtc;
+  if (relayWanted()) {
+    if (!r) syncMode(e);
+    else {
+      // Flux arrêté ? On regarde les octets reçus (indépendant de l'affichage : OBS peut ne pas dessiner une source cachée)
+      try {
+        let bytes = 0;
+        (await r.pc.getStats()).forEach(s => { if (s.type === 'inbound-rtp') bytes += s.bytesReceived || 0; });
+        if (e.rtc !== r) return;
+        if (bytes === r.bytes) r.still++; else { r.still = 0; r.bytes = bytes; }
+      } catch {}
+      if (r.still >= 2 || (!e.relayLive && Date.now() - r.at > 15000) || r.pc.connectionState === 'failed') rtcLost(e, r);
+      else {
+        goLive(e);
+        if (e.relayLive && e.video.paused) playRelay(e);
+        if (e.forcedMute && e.audible && !PREVIEW) { e.forcedMute = false; applyAudio(e); playRelay(e); }
+      }
+    }
+  } else if (r || e.relayLive || !e.nat) syncMode(e);
+  natKick(e);
+}
+setInterval(() => { for (const e of pool.values()) keepAlive(e); }, 5000);
+addEventListener('pagehide', () => { for (const e of pool.values()) if (e.rtc) relayBye(e); });
 
 const decoEls = new Map();   // clé élément -> { el, geo, content, html, pid }
 let rendered = null;        // mise en page affichée ('-' si rien), null avant le premier rendu
@@ -391,17 +586,21 @@ function apply(st, { instant = false, delay = 0 } = {}) {
         e.el.style.animationDelay = (delay + n * .08) + 's';
         void e.el.offsetWidth; e.el.classList.add('pop');
       }
-      setMuted(e, pv.audio === 'none' || (pv.audio === 'main' && i.slot !== 0) || !!p.povMute, Math.max(0, Math.min(100, Number(p.povVolume ?? 100))) / 100);
+      setAudible(e, !(pv.audio === 'none' || (pv.audio === 'main' && i.slot !== 0) || p.povMute), p);
+      syncMode(e); // relais activé / désactivé dans l'admin
     });
   });
   for (const [id, e] of pool) {
     if (placed.has(id)) continue;
-    if (!wanted.has(id)) { // plus affecté : sortie animée puis on libère le lecteur
+    if (!wanted.has(id)) { // plus affecté : sortie animée puis on libère le lecteur (et le relais)
       pool.delete(id);
-      if (instant) e.el.remove(); else { e.el.classList.add('leave'); later(() => e.el.remove(), 420); }
+      if (e.rtc) relayBye(e);
+      rtcStop(e);
+      if (instant) dispose(e); else { e.el.classList.add('leave'); later(() => dispose(e), 420); }
       continue;
     }
-    setMuted(e, true);
+    setAudible(e, false);
+    syncMode(e); // relais activé / désactivé dans l'admin
     if (e.el.classList.contains('off') || e.el.classList.contains('leave')) continue;
     if (instant) e.el.classList.add('off');
     else {
@@ -489,7 +688,7 @@ function decoOf(i, p, st) {
 KX.starfield(document.getElementById('stars'), 110);
 KXFX.silk(document.getElementById('silk'), { focus: [.5, .5], strength: .85 });
 function settle() { const b = document.body; b.classList.remove('settle'); void b.offsetWidth; b.classList.add('settle'); later(() => b.classList.remove('settle'), 1100); }
-KX.watch(st => [st.pov, (st.players || []).map(p => [p.id, p.pseudo, p.role, p.game, p.twitch, p.povSource, p.povChannel, p.povVdo, p.povVolume, p.povMute, p.photo]), st.settings?.logo, st.settings?.teamName, st.settings?.teamSub], render);
+KX.watch(st => [st.pov, (st.players || []).map(p => [p.id, p.pseudo, p.role, p.game, p.twitch, p.povSource, p.povChannel, p.povVdo, p.povGain, p.povMute, p.photo]), st.settings?.logo, st.settings?.teamName, st.settings?.teamSub], render);
 </script>
 </body>
 </html>

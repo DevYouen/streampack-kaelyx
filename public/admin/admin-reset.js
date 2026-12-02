@@ -35,16 +35,22 @@ function resetSpec(key) {
     case 'socials': return whole('Réseaux', 'settings.socials');
     case 'player': {
       // Réglages d'affichage seulement : pseudo, photo, chaîne et source de la POV sont gardés
-      const i = Number(arg), keys = ['role', 'camVisible', 'camPos', 'camSize', 'showTag', 'showTicker', 'showSocial', 'povVolume', 'povMute'];
+      const i = Number(arg), keys = ['role', 'camVisible', 'camPos', 'camSize', 'showTag', 'showTicker', 'showSocial', 'povGain', 'povCeil', 'povMute'];
       return { name: 'Joueur « ' + (S.players[i]?.pseudo || '') + ' »', paths: keys.map(k => `players.${i}.${k}`),
         run: () => { if (S.players[i]) Object.assign(S.players[i], pick(DEF.player, keys)); } };
     }
     case 'pov-live': return {
-      name: 'POV en direct', paths: ['pov.visible', 'pov.audio', 'pov.transition', 'pov.slots', 'pov.live', 'players'],
+      name: 'POV en direct', paths: ['pov.visible', 'pov.transition', 'pov.slots', 'pov.live'],
       run: () => {
-        Object.assign(S.pov, pick(D.pov, ['visible', 'audio', 'transition', 'slots']));
+        Object.assign(S.pov, pick(D.pov, ['visible', 'transition', 'slots']));
         if (S.pov.layouts.some(l => l.id === D.pov.live)) S.pov.live = D.pov.live;
-        S.players.forEach(p => { p.povVolume = DEF.player.povVolume; p.povMute = DEF.player.povMute; }); // volumes de la même carte
+      } };
+    case 'pov-sound': return {
+      name: 'Son des POV', paths: ['pov.audio', 'pov.relay', 'povrec.quality', 'players'],
+      run: () => {
+        Object.assign(S.pov, pick(D.pov, ['audio', 'relay']));
+        S.povrec.quality = D.povrec.quality;
+        S.players.forEach(p => { p.povGain = DEF.player.povGain; p.povCeil = DEF.player.povCeil; p.povMute = DEF.player.povMute; });
       } };
     case 'pov-layouts': return {
       name: 'Mises en page POV', paths: ['pov.layouts', 'pov.live'],

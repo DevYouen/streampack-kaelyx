@@ -152,10 +152,22 @@ function checks() {
   const povEmpty = Array.from({ length: n }, (_, i) => S.pov.slots[i]).filter(x => !x).length;
   add(povBad.length || povEmpty ? 'warn' : 'ok', 'POV', povBad.length ? 'Chaîne Twitch manquante : ' + povBad.join(', ') + '.' : povEmpty ? povEmpty + ' emplacement' + (povEmpty > 1 ? 's' : '') + ' sans joueur dans la mise en page en direct.' : 'Toutes les POV de la mise en page en direct ont une source.', 'pov', 'POV');
   add(ob.state === 'connected' ? (ob.replayBuffer ? 'ok' : 'warn') : 'info', 'Replay (OBS)', ob.state === 'connected' ? (ob.replayBuffer ? 'OBS connecté, tampon de relecture démarré.' : 'OBS connecté mais tampon de relecture arrêté : clique sur « Préparer OBS ».') : 'Optionnel : connecte OBS pour le replay instantané.', 'live', 'Interactif');
+  // Son des POV : plafond en dB garanti seulement si l'application relaie les POV (limiteur)
+  if (typeof prs !== 'undefined') {
+    const onPov = S.pov.slots.slice(0, n).map(id => S.players.find(p => p.id === id)).filter(p => p && p.povSource !== 'obs');
+    const relayed = onPov.filter(p => prs.list.some(x => x.id === p.id && x.state === 'rec'));
+    const noAudio = onPov.filter(p => prs.list.some(x => x.id === p.id && x.state === 'rec' && !x.audio)).map(p => p.pseudo);
+    add(!prs.supported || S.pov.relay === false ? 'warn' : relayed.length < onPov.length || noAudio.length ? 'warn' : 'ok', 'Son des POV (plafond en dB)',
+      !prs.supported ? 'Plafond non garanti : lance l’application de bureau (le limiteur tourne dedans).'
+      : S.pov.relay === false ? 'Plafond non garanti : le relais des POV est désactivé (onglet POV › Son des POV).'
+      : relayed.length < onPov.length ? `Relais en démarrage ou en erreur (${relayed.length}/${onPov.length} POV) : en attendant, ces POV sont muettes.`
+      : noAudio.length ? 'Aucun son reçu : ' + noAudio.join(', ') + '.'
+      : onPov.length ? 'Limiteur actif sur ' + onPov.length + ' POV.' : 'Aucune POV à l’écran.', 'pov', 'POV');
+  }
   if (S.povrec.enabled && typeof prs !== 'undefined') {
-    const bad = prs.list.filter(x => x.state === 'error');
-    add(!prs.supported ? 'info' : bad.length ? 'warn' : prs.list.length ? 'ok' : 'info', 'Replay des POV', !prs.supported ? 'Disponible dans l’application de bureau.'
-      : bad.length ? 'En erreur : ' + bad.map(x => x.pseudo + ' (' + x.error + ')').join(', ') + '.' : prs.list.length ? prs.list.length + ' POV enregistrée' + (prs.list.length > 1 ? 's' : '') + ' en continu.' : 'Aucune POV à enregistrer pour l’instant.', 'live', 'Interactif');
+    const rl = prs.list.filter(x => x.replay), bad = rl.filter(x => x.state === 'error' || x.replayError);
+    add(!prs.supported ? 'info' : bad.length ? 'warn' : rl.length ? 'ok' : 'info', 'Replay des POV', !prs.supported ? 'Disponible dans l’application de bureau.'
+      : bad.length ? 'En erreur : ' + bad.map(x => x.pseudo + ' (' + (x.error || x.replayError) + ')').join(', ') + '.' : rl.length ? rl.length + ' POV enregistrée' + (rl.length > 1 ? 's' : '') + ' en continu.' : 'Aucune POV à enregistrer pour l’instant.', 'live', 'Interactif');
   }
   add(upd.state === 'ready' ? 'warn' : 'ok', 'Application', upd.state === 'ready' ? 'Une mise à jour est prête : installe-la avant le live.' : 'Version ' + (upd.current || '') + ' à jour.', 'settings', 'Réglages');
   add('info', 'Transition stinger dans OBS', 'À vérifier dans OBS : transition Stinger avec kaelyx-stinger.webm, point de transition 1200 ms.', 'guide', 'Guide');

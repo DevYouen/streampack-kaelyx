@@ -1,23 +1,30 @@
-// Replay des POV : garde en continu les dernières secondes de chaque POV joueur (application de bureau seulement)
+// Relais et replay des POV (application de bureau seulement)
 // - une fenêtre cachée par POV (/povrec/src.html) joue le live du joueur, son coupé sur le PC ;
-// - une fenêtre cachée (/povrec/rec.html) capture ces fenêtres (image + son) et garde les N dernières secondes encodées ;
-// - sur demande (bouton, raccourci, Stream Deck), elle renvoie un MP4 que le serveur sert à l'overlay /pov.
+// - une fenêtre cachée (/povrec/rec.html) capture ces fenêtres (image + son) :
+//   · le son passe par le limiteur (gain + plafond en dB de chaque joueur) ;
+//   · RELAIS : image + son limité envoyés en direct (WebRTC local) aux overlays /pov, dans OBS comme dans Streamlabs ;
+//   · REPLAY (si activé) : les N dernières secondes encodées, renvoyées en MP4 sur demande.
+// - la lecture est relancée toutes les 5 s si elle se met en pause ou s'arrête : jamais besoin d'un clic du caster.
 // Uniquement le lecteur officiel Twitch (ou VDO.Ninja) tel qu'il s'affiche dans les POV : aucune autre source.
 const { BrowserWindow, session, ipcMain } = require('electron');
 const path = require('path');
 
-const QUALITY = { 720: { width: 1280, height: 720, fps: 30, bitrate: 4.5e6 }, 1080: { width: 1920, height: 1080, fps: 30, bitrate: 8e6 } };
+const QUALITY = {
+  720: { width: 1280, height: 720, fps: 30, bitrate: 4.5e6 }, '720-60': { width: 1280, height: 720, fps: 60, bitrate: 6e6 },
+  1080: { width: 1920, height: 1080, fps: 30, bitrate: 8e6 }, '1080-60': { width: 1920, height: 1080, fps: 60, bitrate: 11e6 }
+};
 const MAX = 8;
 
 const channelOf = p => (p.povChannel || p.twitch || '').trim().replace(/^@/, '').replace(/^https?:\/\/(www\.)?twitch\.tv\//i, '').split(/[/?#]/)[0].toLowerCase();
 const sourceKey = p => p.povSource === 'vdo' ? (p.povVdo ? 'vdo:' + p.povVdo : '') : p.povSource === 'obs' ? '' : (channelOf(p) ? 'tw:' + channelOf(p) : '');
+const J = v => JSON.stringify(v);
 
 module.exports = function createPovRec({ server }) {
   const base = `http://127.0.0.1:${server.port}`;
   const recSes = session.fromPartition('kx-povrec');
   const srcSes = session.fromPartition('kx-povsrc');
   let rec = null, recReady = null, pendingSrc = null, lock = Promise.resolve();
-  const srcs = new Map();     // id -> { win, key, kick }
+  const srcs = new Map();     // id -> { win, key, kick, replay, audioKey, ready }
   let statuses = new Map();   // id -> état envoyé par l'enregistreur
   const failed = new Map();   // id -> erreur au démarrage de la capture (l'enregistreur ne la connaît pas)
   const clipWait = new Map(); // n° de demande -> resolve
@@ -41,6 +48,10 @@ module.exports = function createPovRec({ server }) {
     for (const s of list) failed.delete(s.id);
     report();
   });
+  ipcMain.on('kxrec:meter', (e, list) => {
+    if (!fromRec(e) || !Array.isArray(list)) return;
+    server.povMeter(list.map(m => ({ id: String(m.id), in: +m.in, out: +m.out, rms: +m.rms, gr: +m.gr })));
+  });
   ipcMain.on('kxrec:clip', (e, req, buf, meta) => {
     if (!fromRec(e)) return;
     const done = clipWait.get(req); if (!done) return;
@@ -49,21 +60,23 @@ module.exports = function createPovRec({ server }) {
 
   function report() {
     const st = server.getState();
-    const list = [...srcs.keys()].map(id => {
+    const list = [...srcs.entries()].map(([id, en]) => {
       const p = st.players.find(x => x.id === id) || {};
       const s = statuses.get(id) || failed.get(id) || { state: 'starting', seconds: 0 };
-      return { id, pseudo: p.pseudo || id, state: s.state, seconds: s.seconds || 0, fps: s.fps || 0, audio: !!s.audio, error: s.error || '' };
+      return { id, pseudo: p.pseudo || id, state: s.state, seconds: s.seconds || 0, fps: s.fps || 0, audio: !!s.audio, error: s.error || '',
+        replay: !!en.replay, replayError: s.replayError || '', relay: s.relay || 0 };
     });
     server.povrecStatus({ list });
   }
 
   function ensureRec() {
     if (rec && !rec.isDestroyed()) return recReady;
-    rec = new BrowserWindow({ show: false, width: 320, height: 240, title: 'Kaelyx · enregistreur des POV',
-      webPreferences: { partition: 'kx-povrec', preload: path.join(__dirname, 'povrec-preload.js'), sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+    rec = new BrowserWindow({ show: false, width: 320, height: 240, title: 'Kaelyx · relais et replay des POV',
+      webPreferences: { partition: 'kx-povrec', preload: path.join(__dirname, 'povrec-preload.js'), sandbox: true, contextIsolation: true,
+        backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
     rec.webContents.setAudioMuted(true);
     rec.on('closed', () => { rec = null; });
-    // L'enregistreur a planté : on repart de zéro (toutes les captures sont relancées)
+    // L'enregistreur a planté : on repart de zéro (toutes les captures sont relancées, les overlays se reconnectent seuls)
     rec.webContents.on('render-process-gone', () => { if (destroyed) return; try { rec.destroy(); } catch {} rec = null; restartAll(); });
     recReady = rec.loadURL(base + '/povrec/rec.html').catch(() => {});
     return recReady;
@@ -74,16 +87,55 @@ module.exports = function createPovRec({ server }) {
 
   function cfg() {
     const c = server.getState().povrec || {};
-    return { ...(QUALITY[c.quality] || QUALITY[720]), seconds: Math.max(10, Math.min(60, Number(c.seconds) || 30)) };
+    const key = QUALITY[c.quality] ? String(c.quality) : '720';
+    return { ...QUALITY[key], key, seconds: Math.max(10, Math.min(60, Number(c.seconds) || 30)) };
+  }
+  const audioOf = p => ({ gain: Number(p.povGain) || 0, ceil: Number.isFinite(Number(p.povCeil)) ? Number(p.povCeil) : -12 });
+
+  // Clic de souris réel dans la fenêtre cachée (coordonnées de la fenêtre ; par défaut au centre du lecteur)
+  function clickAt(win, x, y) {
+    if (win.isDestroyed()) return;
+    if (x === undefined) { const [w, h] = win.getContentSize(); x = w / 2; y = h / 2; }
+    x = Math.round(x); y = Math.round(y);
+    try {
+      win.webContents.sendInputEvent({ type: 'mouseMove', x, y });
+      win.webContents.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+      win.webContents.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+    } catch {}
+  }
+  /* Avertissement Twitch « Le contenu de … est destiné à certains publics » (ou ancien avertissement « contenu pour adultes ») :
+     il recouvre la vidéo d'une image fixe tant qu'on n'a pas cliqué sur « Commencer à regarder ». Le caster ne peut pas
+     cliquer dans le lecteur depuis OBS ou Streamlabs : l'application le fait pour lui, dans sa fenêtre cachée (la chaîne a été
+     choisie par le caster). Un vrai clic de souris, puis un clic par le code si l'avertissement est toujours là. */
+  const GATE = ['content-classification-gate-overlay-start-watching-button', 'player-overlay-mature-accept'].map(t => `[data-a-target="${t}"]`).join(',');
+  async function passGate(win, entry) {
+    if (win.isDestroyed()) return false;
+    const wc = win.webContents, walk = f => [f, ...f.frames.flatMap(walk)];
+    for (const f of walk(wc.mainFrame)) {
+      if (f === wc.mainFrame || !/^https:\/\/(player|www|embed)\.twitch\.tv\//.test(f.url || '')) continue;
+      const r = await f.executeJavaScript(`(() => { const b = document.querySelector(${J(GATE)}); if (!b || !b.offsetWidth) return null;
+        const q = b.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; })()`).catch(() => null);
+      if (!r) continue;
+      const off = await wc.executeJavaScript(`(() => { const i = document.querySelector('#v iframe'); const q = i ? i.getBoundingClientRect() : { x: 0, y: 0 }; return { x: q.x, y: q.y }; })()`).catch(() => ({ x: 0, y: 0 }));
+      entry.gates = (entry.gates || 0) + 1;
+      if (entry.gates % 2) clickAt(win, off.x + r.x, off.y + r.y);
+      else f.executeJavaScript(`(() => { const b = document.querySelector(${J(GATE)}); if (b) b.click(); })()`, true).catch(() => {});
+      return true;
+    }
+    return false;
   }
 
-  function startSrc(p) {
+  function startSrc(p, replay) {
     const c = cfg();
     const win = new BrowserWindow({ show: false, width: c.width, height: c.height, useContentSize: true, title: 'Kaelyx · POV ' + p.pseudo,
-      webPreferences: { partition: 'kx-povsrc', sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+      webPreferences: { partition: 'kx-povsrc', sandbox: true, contextIsolation: true, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required' } });
     win.webContents.setAudioMuted(true); // jamais de son sur le PC : seule la capture l'entend
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-    const entry = { win, key: sourceKey(p) + '|' + c.height, kick: null };
+    // Fenêtre cachée mais considérée comme visible : sans ça, Chromium ne redessine plus la vidéo (1 image/s capturée)
+    // et le lecteur Twitch refuse la lecture automatique. stayHidden = false : rendu normal ; stayAwake = true : pas de mise en veille.
+    try { win.webContents.incrementCapturerCount({ width: c.width, height: c.height }, false, true); } catch {}
+    const a = audioOf(p);
+    const entry = { win, key: sourceKey(p) + '|' + c.key, kick: null, replay, audioKey: J(a), ready: false };
     srcs.set(p.id, entry);
     statuses.delete(p.id); failed.delete(p.id);
     win.on('closed', () => { if (srcs.get(p.id) === entry) srcs.delete(p.id); });
@@ -93,68 +145,112 @@ module.exports = function createPovRec({ server }) {
       if (srcs.get(p.id) !== entry || win.isDestroyed()) return;
       pendingSrc = win;
       // Le résultat revient en texte simple (une erreur du navigateur ne traverse pas telle quelle)
+      const cur = server.getState().players.find(x => x.id === p.id) || p, au = audioOf(cur);
+      entry.audioKey = J(au);
+      const conf = { ...c, replay: entry.replay, gain: au.gain, ceil: au.ceil };
       let r;
-      try { r = await recJs(`KXR.start(${JSON.stringify(p.id)}, ${JSON.stringify(c)}).then(() => '', e => (e && (e.name + ' : ' + e.message)) || String(e))`); }
+      try { r = await recJs(`KXR.start(${J(p.id)}, ${J(conf)}).then(() => '', e => (e && (e.name + ' : ' + e.message)) || String(e))`); }
       catch (e) { r = String((e && e.message) || e); }
       if (r) { failed.set(p.id, { id: p.id, state: 'error', error: r.replace(/^Error : /, '') }); report(); }
+      else entry.ready = true;
       pendingSrc = null;
     }));
-    // Son et lecture relancés régulièrement (le lecteur Twitch peut se remettre en pause ou en sourdine)
-    entry.kick = setInterval(() => { if (!win.isDestroyed()) win.webContents.executeJavaScript('window.kxKick && kxKick()', true).catch(() => {}); }, 5000);
+    // Lecture et son relancés toutes les 5 s (le lecteur Twitch peut se mettre en pause, en sourdine, s'arrêter
+    // ou afficher un avertissement qui attend un clic) ; premier passage 3 s après le chargement
+    const kick = async () => {
+      if (win.isDestroyed() || srcs.get(p.id) !== entry) return;
+      if (await passGate(win, entry)) return;
+      const res = await win.webContents.executeJavaScript('window.kxKick ? kxKick() : ""', true).catch(() => '');
+      if (res === 'click') clickAt(win);
+    };
+    entry.kick = setInterval(kick, 5000);
+    win.webContents.once('did-finish-load', () => setTimeout(kick, 3000));
     report();
   }
   function stopSrc(id) {
     const e = srcs.get(id); if (!e) return;
     srcs.delete(id); statuses.delete(id); failed.delete(id);
     clearInterval(e.kick);
-    if (rec && !rec.isDestroyed()) rec.webContents.executeJavaScript(`KXR.stop(${JSON.stringify(id)})`).catch(() => {});
+    if (rec && !rec.isDestroyed()) rec.webContents.executeJavaScript(`KXR.stop(${J(id)})`).catch(() => {});
     if (!e.win.isDestroyed()) e.win.destroy();
   }
   function restartAll() { for (const id of [...srcs.keys()]) stopSrc(id); cfgKey = ''; sync(); }
 
-  // Joueurs à enregistrer : ceux placés sur les POV de la mise en page en direct, ou tous (réglage)
+  // POV capturées : celles du relais (joueurs affectés aux emplacements POV) et celles du replay (réglage « POV enregistrées »)
   function wanted(st) {
-    const c = st.povrec || {};
-    if (!c.enabled) return [];
     const ok = p => !!sourceKey(p);
-    if (c.who === 'all') return st.players.filter(ok).slice(0, MAX);
-    const L = (st.pov.layouts || []).find(l => l.id === st.pov.live) || (st.pov.layouts || [])[0];
-    const slots = new Set(((L && L.items) || []).filter(i => i.kind === 'pov').map(i => i.slot));
-    const ids = [...slots].map(s => (st.pov.slots || [])[s]).filter(Boolean);
-    return st.players.filter(p => ids.includes(p.id) && ok(p)).slice(0, MAX);
+    const slotIds = new Set((st.pov.slots || []).filter(Boolean));
+    const relay = st.pov.relay !== false ? st.players.filter(p => slotIds.has(p.id) && ok(p)).map(p => p.id) : [];
+    const c = st.povrec || {};
+    let replay = [];
+    if (c.enabled) {
+      if (c.who === 'all') replay = st.players.filter(ok).map(p => p.id);
+      else {
+        const L = (st.pov.layouts || []).find(l => l.id === st.pov.live) || (st.pov.layouts || [])[0];
+        const slots = new Set(((L && L.items) || []).filter(i => i.kind === 'pov').map(i => i.slot));
+        const ids = [...slots].map(s => (st.pov.slots || [])[s]).filter(Boolean);
+        replay = st.players.filter(p => ids.includes(p.id) && ok(p)).map(p => p.id);
+      }
+    }
+    const rep = new Set(replay);
+    // Les POV à l'écran passent en premier si on dépasse le maximum
+    const order = [...new Set([...relay, ...replay])].slice(0, MAX);
+    return order.map(id => ({ p: st.players.find(x => x.id === id), replay: rep.has(id) }));
   }
   function sync() {
     if (destroyed) return;
     const st = server.getState(), c = cfg();
-    const k = c.height + '|' + c.seconds;
+    const k = c.key + '|' + c.seconds;
     if (k !== cfgKey) { // qualité changée : tout est relancé ; durée : appliquée à l'enregistreur
-      const qualityChanged = cfgKey && cfgKey.split('|')[0] !== String(c.height);
+      const qualityChanged = cfgKey && cfgKey.split('|')[0] !== c.key;
       cfgKey = k;
       if (rec && !rec.isDestroyed()) recJs(`KXR.setSeconds(${c.seconds})`, false).catch(() => {});
       if (qualityChanged) { for (const id of [...srcs.keys()]) stopSrc(id); }
     }
-    const want = wanted(st), ids = new Set(want.map(p => p.id));
+    const want = wanted(st), ids = new Set(want.map(w => w.p.id));
     for (const id of [...srcs.keys()]) if (!ids.has(id)) stopSrc(id);
-    for (const p of want) {
-      const e = srcs.get(p.id), key = sourceKey(p) + '|' + c.height;
-      if (e && e.key !== key) stopSrc(p.id);
-      if (!srcs.has(p.id)) startSrc(p);
+    for (const { p, replay } of want) {
+      let e = srcs.get(p.id);
+      if (e && e.key !== sourceKey(p) + '|' + c.key) { stopSrc(p.id); e = null; }
+      if (!e) { startSrc(p, replay); continue; }
+      if (e.replay !== replay) { // replay activé / désactivé : la capture (et le relais) continue
+        e.replay = replay;
+        if (e.ready) recJs(`KXR.setReplay(${J(p.id)}, ${J(replay)})`, false).catch(() => {});
+      }
+      const a = audioOf(p), ak = J(a);
+      if (e.audioKey !== ak && e.ready) { // gain ou plafond changé : appliqué tout de suite au limiteur
+        e.audioKey = ak;
+        recJs(`KXR.audio(${J(p.id)}, ${a.gain}, ${a.ceil})`, false).catch(() => {});
+      }
     }
-    if (!srcs.size && rec && !rec.isDestroyed()) { rec.destroy(); rec = null; } // plus rien à enregistrer : on libère tout
+    if (!srcs.size && rec && !rec.isDestroyed()) { rec.destroy(); rec = null; } // plus rien à capturer : on libère tout
     report();
   }
   let syncT;
-  server.on('state', () => { clearTimeout(syncT); syncT = setTimeout(sync, 800); });
+  // Gain et plafond s'appliquent sans attendre (curseurs en direct) ; le reste est regroupé
+  server.on('state', () => { clearTimeout(syncT); syncT = setTimeout(sync, 120); });
   setTimeout(sync, 1500);
+
+  // Relais : réponse WebRTC à l'offre d'un overlay /pov (cid : n° de l'overlay, preview : aperçu de l'admin, image allégée)
+  async function relayOffer(id, cid, sdp, opts = {}) {
+    const e = srcs.get(id);
+    if (!e) throw Object.assign(new Error('POV non relayée'), { code: 404 });
+    if (!e.ready) throw Object.assign(new Error('POV en cours de démarrage'), { code: 409 });
+    const r = await recJs(`KXR.answer(${J(id)}, ${J(cid)}, ${J(sdp)}, ${J({ preview: !!opts.preview })})`, false);
+    if (!r || r.error) throw Object.assign(new Error((r && r.error) || 'relais indisponible'), { code: 409 });
+    return r.sdp;
+  }
+  function relayClose(cid) { if (rec && !rec.isDestroyed()) rec.webContents.executeJavaScript(`KXR.close(${J(cid)})`, false).catch(() => {}); }
 
   // Les `seconds` dernières secondes d'un joueur, en MP4
   function clip(id, seconds) {
-    if (!srcs.has(id)) return Promise.reject(new Error('cette POV n’est pas enregistrée'));
+    const e = srcs.get(id);
+    if (!e || !e.replay) return Promise.reject(new Error('cette POV n’est pas enregistrée'));
     const req = ++reqN;
     return new Promise((ok, ko) => {
       const t = setTimeout(() => { clipWait.delete(req); ko(new Error('l’enregistreur ne répond pas')); }, 15000);
       clipWait.set(req, r => { clearTimeout(t); r.buf ? ok({ buf: Buffer.from(r.buf), ...r.meta }) : ko(new Error(r.meta.error || 'clip impossible')); });
-      recJs(`KXR.clip(${JSON.stringify(id)}, ${Number(seconds) || 30}, ${req})`, false).catch(e => { clearTimeout(t); clipWait.delete(req); ko(e); });
+      recJs(`KXR.clip(${J(id)}, ${Number(seconds) || 30}, ${req})`, false).catch(e => { clearTimeout(t); clipWait.delete(req); ko(e); });
     });
   }
 
@@ -163,5 +259,5 @@ module.exports = function createPovRec({ server }) {
     for (const id of [...srcs.keys()]) stopSrc(id);
     if (rec && !rec.isDestroyed()) rec.destroy();
   }
-  return { clip, destroy, recording: id => srcs.has(id) };
+  return { clip, destroy, relayOffer, relayClose, recording: id => !!(srcs.get(id) && srcs.get(id).replay) };
 };

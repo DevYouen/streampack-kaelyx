@@ -165,7 +165,8 @@ TABS.guide = function () {
     'Ajoute <code>/pov</code> en 1920 × 1080 avec <b>Contrôler l’audio via OBS</b> coché.',
     'Dans <a href="#" data-act="go" data-tab="pov">POV › Sources des POV</a>, choisis pour chaque joueur : <b>Live Twitch</b> (il streame, tu écris sa chaîne), <b>Envoi direct</b> (tu lui envoies son message, sans décalage) ou <b>Source OBS</b> (ta propre capture sous <code>/pov</code>).',
     'Choisis la mise en page et clique sur un joueur pour le <b>mettre en grand</b> : l’animation logo couvre le changement.',
-    'Règle le volume de chaque joueur sous les boutons « Mettre en grand ».'
+    'Dans <b>Son des POV</b>, règle pour chaque joueur le <b>plafond</b> (niveau maximum en dBFS) et le <b>gain</b>. Avec l’application de bureau, un limiteur garantit que le plafond n’est jamais dépassé (vu-mètre en direct).',
+    'Rien à cliquer dans le lecteur : les POV démarrent seules et sont relancées toutes les 5 s si elles se mettent en pause.'
   ])}`)}
 
   ${gSec('keys', ++n, 'Raccourcis clavier', `<div class="g-keys">
@@ -205,7 +206,7 @@ TABS.guide = function () {
       ${[
         ['L’overlay reste vide dans OBS', 'Vérifie que l’application est lancée (icône K près de l’horloge) et que l’URL est exacte. Puis clic droit sur la source › <b>Actualiser</b>.'],
         ['L’overlay est coupé ou trop petit', 'La source doit faire <b>1920 × 1080</b>. Clic droit › Transformer › <b>Ajuster à l’écran</b>.'],
-        ['Pas de son sur les POV ou les alertes', 'Coche <b>Contrôler l’audio via OBS</b> dans la source, puis règle le volume dans le mélangeur d’OBS. Vérifie aussi le choix « Son » et les volumes dans l’onglet POV.'],
+        ['Pas de son sur les POV ou les alertes', 'Coche <b>Contrôler l’audio via OBS</b> dans la source, puis règle le volume dans le mélangeur d’OBS. Vérifie aussi « Qui on entend », les boutons de coupure et le vu-mètre dans POV › Son des POV. Une POV marquée « Démarrage… » ou « Erreur » reste muette tant que le relais n’est pas prêt (le plafond est toujours respecté).'],
         ['Une POV Twitch ne s’affiche pas', 'Vérifie le nom de la chaîne dans POV › Sources. La chaîne doit être en live. Quelques secondes de décalage sont normales.'],
         ['La barre affiche « OBS connecté » et pas « En direct »', 'OBS signale qu’un overlay est à l’antenne quand tu changes de scène. Change de scène une fois : l’état se met à jour.'],
         ['« Le streampack tourne déjà »', 'L’application est déjà ouverte : clique sur l’icône K près de l’horloge pour afficher la fenêtre.']

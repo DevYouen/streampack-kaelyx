@@ -12,6 +12,11 @@ const APP_NAME = 'Streampack Kaelyx';
 const DEV = !app.isPackaged;
 if (DEV) app.setPath('userData', app.getPath('userData') + '-dev');
 if (!app.requestSingleInstanceLock()) { app.quit(); return; }
+// POV : le lecteur démarre et redémarre tout seul, sans clic (le caster ne peut pas cliquer dans le lecteur depuis OBS ou Streamlabs)
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
+// Relais des POV vers /pov (WebRTC sur ce PC) : adresses locales réelles plutôt que des noms .local, que certains
+// navigateurs intégrés (OBS, Streamlabs) résolvent mal. Rien ne sort du PC : aucun serveur STUN/TURN n'est utilisé.
+app.commandLine.appendSwitch('disable-features', 'WebRtcHideLocalIpsWithMdns');
 
 // Données (state.json, token Twitch) : %APPDATA%\Streampack Kaelyx\data, invisible pour le caster
 const DATA_DIR = path.join(app.getPath('userData'), 'data');
@@ -84,6 +89,7 @@ function startServer() {
   return new Promise((ok, ko) => {
     process.env.KX_DATA_DIR = DATA_DIR;
     process.env.KX_USER_DIR = USER_DIR;
+    process.env.KX_DESKTOP = '1'; // relais des POV (son limité) fourni par l'application
     server = require(path.join(__dirname, '..', 'server.js'));
     server.once('ready', ok);
     server.once('error', ko);
@@ -342,8 +348,8 @@ app.whenReady().then(async () => {
   createWindow();
   setupUpdates();
   applyGlobalKeys(server.getState().settings.globalKeys !== false);
-  // Replay des POV : enregistrement continu dans des fenêtres cachées (seulement si activé dans Admin › Interactif)
+  // POV : relais vers /pov (son limité en dB) et replay, dans des fenêtres cachées
   try { povrec = require('./povrec')({ server }); server.setPovRec(povrec); }
-  catch (e) { console.error('Replay des POV indisponible :', e && e.message); }
+  catch (e) { console.error('Relais et replay des POV indisponibles :', e && e.message); server.setPovRec(null); } // overlays : lecteur intégré
   server.on('state', st => applyGlobalKeys(st.settings?.globalKeys !== false));
 });
