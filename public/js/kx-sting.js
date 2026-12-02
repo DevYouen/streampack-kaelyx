@@ -6,6 +6,8 @@
    Mode 'logo'  (2,6 s) : écran entièrement couvert ≈ 0,42 → 2,20 s · coupe conseillée 1,0 à 1,2 s (OBS : 1200 ms).
    Mode 'sweep' (1,05 s) : bande rapide, écran couvert ≈ 0,34 → 0,66 s · coupe à 0,45 s.
 
+   Transitions des POV : durée réglable (s.play('logo', etat, 'court' | 'eclair') : 2,0 s ou 1,6 s), voir LEN.
+
    Utilisation : const s = KXSting.mount(document.body); s.play('logo', etat); s.seek(ms) fige une image (rendu vidéo). */
 const KXSting = (() => {
   const CSS = `
@@ -106,6 +108,23 @@ const KXSting = (() => {
     }
   };
 
+  /* Durée de la transition logo (réglage des POV uniquement ; /stinger et le fichier vidéo gardent la version normale).
+     cut : temps retiré à la pause (le logo reste moins longtemps à l'écran, les gestes d'entrée et de sortie ne changent pas) ;
+     k : tout est ensuite accéléré de ce facteur. cover : écran entièrement couvert entre ces deux instants (ms). */
+  const LEN = { normal: { cut: 0, k: 1 }, court: { cut: 600, k: 1 }, eclair: { cut: 600, k: .8 } };
+  function timeline(kind, len) {
+    const tl = TL[kind] || TL.logo;
+    if (kind === 'sweep') return { ...tl, cover: [420, 520] };
+    const L = LEN[len] || LEN.normal;
+    const steps = tl.steps.map(([k, f, d, del, e, fill]) => {
+      if (k === 'drift' || k === 'img') d -= L.cut;
+      else if (del >= 1800) del -= L.cut; // sortie avancée
+      return [k, f, Math.round(d * L.k), Math.round(del * L.k), e, fill];
+    });
+    return { total: Math.round((tl.total - L.cut) * L.k), steps, cover: [Math.round(520 * L.k), Math.round((1980 - L.cut) * L.k)] };
+  }
+  const timing = (kind = 'logo', len) => { const t = timeline(kind, len); return { total: t.total, cover: t.cover }; };
+
   function mount(host = document.body) {
     if (!document.getElementById('kxs-css')) {
       const s = document.createElement('style'); s.id = 'kxs-css'; s.textContent = CSS; document.head.appendChild(s);
@@ -153,8 +172,8 @@ const KXSting = (() => {
     }
     function stop() { anims.forEach(a => a.cancel()); anims = []; clearTimeout(endT); root.classList.remove('go'); silk?.pause(); }
     // Joue une transition ; renvoie sa durée (ms)
-    function play(kind = 'logo', st) {
-      const tl = TL[kind] || TL.logo;
+    function play(kind = 'logo', st, len) {
+      const tl = timeline(kind, len);
       stop(); dress(st || (typeof KX !== 'undefined' ? KX.state : null));
       root.classList.toggle('sweep', kind === 'sweep');
       root.classList.add('go');
@@ -171,5 +190,5 @@ const KXSting = (() => {
     }
     return { play, seek, stop, el: root };
   }
-  return { mount, TL };
+  return { mount, TL, timing };
 })();

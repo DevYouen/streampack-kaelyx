@@ -60,7 +60,7 @@ const DEFAULTS = {
   camframe: { w: 640, h: 360, name: '', sub: '' },
   // POV joueurs (/pov) : mises en page libres (éditeur glisser-déposer) + joueurs affectés aux emplacements
   // relay : l'application de bureau lit les POV et les envoie à /pov avec le son limité (plafond en dB garanti)
-  pov: { visible: true, live: 'duo', audio: 'main', transition: 'logo', relay: true, slots: [], layouts: [] }
+  pov: { visible: true, live: 'duo', audio: 'main', transition: 'logo', stingLen: 'court', relay: true, slots: [], layouts: [] }
 };
 // Son de la POV : povGain (dB, -30 à +12) puis limiteur à povCeil (dBFS, -60 à 0 : niveau maximum jamais dépassé) ; povMute : coupé
 const PLAYER = { id: '', pseudo: '', role: 'Joueur', game: '', photo: '', twitch: '', x: '',
@@ -148,6 +148,7 @@ function normalize(s) {
   if (!['slots', 'all'].includes(pr.who)) pr.who = 'slots';
   if (!['main', 'none', 'all'].includes(pv.audio)) pv.audio = 'main';
   if (!['logo', 'sweep', 'fade', 'none'].includes(pv.transition)) pv.transition = 'logo';
+  if (!['normal', 'court', 'eclair'].includes(pv.stingLen)) pv.stingLen = 'court';
   for (const p of out.players) {
     if (!['twitch', 'vdo', 'obs'].includes(p.povSource)) p.povSource = 'twitch';
     p.povGain = clampHalf(p.povGain, -30, 12);

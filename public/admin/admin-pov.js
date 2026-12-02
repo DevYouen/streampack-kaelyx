@@ -41,7 +41,8 @@ TABS.pov = function () {
     ${S.players.length ? '' : empty('pov', 'Aucun joueur à mettre en grand', 'Les POV affichent les joueurs créés dans l’onglet Joueurs.', '<button type="button" class="btn" data-act="go" data-tab="players">Ajouter un joueur</button>')}
     <div class="grid" style="margin-top:16px">
       ${Array.from({ length: slots }, (_, s) => field(s ? `POV ${s + 1} (petite)` : 'POV 1 (principale)', `pov.slots.${s}`, { options: opts, rerender: true })).join('')}
-      ${field('Transition entre mises en page', 'pov.transition', { options: [['logo', 'Logo Kaelyx (broadcast)'], ['sweep', 'Bande oblique'], ['fade', 'Fondu'], ['none', 'Aucune']] })}
+      ${field('Transition entre mises en page', 'pov.transition', { options: [['logo', 'Logo Kaelyx (broadcast)'], ['sweep', 'Bande oblique'], ['fade', 'Fondu'], ['none', 'Aucune']], rerender: true })}
+      ${S.pov.transition === 'logo' || !S.pov.transition ? field('Durée de la transition logo', 'pov.stingLen', { options: [['normal', 'Normale (2,6 s)'], ['court', 'Courte (2 s)'], ['eclair', 'Éclair (1,6 s)']] }) : ''}
     </div>
     <div class="row" style="margin-top:14px"><button type="button" class="btn deep" data-act="pov-sting">Jouer l’animation logo</button>
       <a class="btn ghost" href="/download/kaelyx-stinger.webm" download="kaelyx-stinger.webm" title="Même animation logo, en vidéo avec transparence (1920 × 1080) : pour Transitions de scène › Stinger dans OBS ou Streamlabs, point de transition 1200 ms">Télécharger la transition (.webm)</a>

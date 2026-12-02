@@ -488,9 +488,9 @@ function render(st) {
   if (swap || (rendered !== null && rendered !== '-' && sig !== '-' && sig !== rendered && mode !== 'none')) {
     holding = true;
     if (mode === 'logo') {
-      playSting(st);
-      later(() => { holding = false; apply(lastSt, { instant: true, delay: 1.05 }); }, 1000); // écran couvert (≈ 0,42 → 2,2 s) : on change tout
-      later(settle, 1960);
+      const t = playSting(st); // écran couvert pendant t.cover : on change tout, les POV apparaissent quand les panneaux repartent
+      later(() => { holding = false; apply(lastSt, { instant: true, delay: (t.cover[1] + 70 - t.swap) / 1000 }); }, t.swap);
+      later(settle, t.cover[1] - 20);
     } else if (mode === 'sweep') {
       sting.play('sweep', st);
       later(() => { holding = false; apply(lastSt, { instant: true, delay: .2 }); }, 450); // écran couvert ≈ 0,34 → 0,66 s
@@ -506,7 +506,13 @@ function render(st) {
 
 // Transition logo « broadcast » (aussi déclenchable à la main depuis Admin > POV) : voir /js/kx-sting.js
 const sting = KXSting.mount(document.body);
-function playSting(st) { sting.play('logo', st || lastSt); }
+// Durée réglable (Admin › POV) : normale 2,6 s, courte 2,0 s, éclair 1,6 s. swap : instant où l'on change ce qui est à l'écran
+function playSting(st) {
+  const s = st || lastSt, len = (s && s.pov && s.pov.stingLen) || 'court';
+  sting.play('logo', s, len);
+  const t = KXSting.timing('logo', len);
+  return { ...t, swap: Math.round(t.cover[0] + (t.cover[1] - t.cover[0]) * .33) };
+}
 KX.on('trigger', t => { if (t && t.kind === 'pov-sting') playSting(); });
 
 /* Replay d'une POV : le clip (dernières secondes enregistrées par l'application) passe en plein écran,
@@ -517,7 +523,7 @@ let rpvOn = false, rpvSeq = 0, rpvRaf = 0;
 function rpvMode() { const m = (lastSt && lastSt.pov && lastSt.pov.transition) || 'logo'; return m === 'logo' || m === 'sweep' ? m : 'fade'; }
 function rpvCover(fn) { // change ce qui est à l'écran pendant que la transition le couvre
   const m = rpvMode();
-  if (m === 'logo') { playSting(); later(fn, 1000); }
+  if (m === 'logo') later(fn, playSting().swap);
   else if (m === 'sweep') { sting.play('sweep', lastSt); later(fn, 450); }
   else { rpv.classList.add('fade'); fn(); }
 }

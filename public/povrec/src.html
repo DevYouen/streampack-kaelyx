@@ -39,6 +39,7 @@ function loadTwitch() {
 }
 // Qualité Twitch la plus proche de la capture (inutile de télécharger du 1080p pour un relais en 720p)
 function pickQuality() {
+  if (Date.now() - unstickAt < 20000) return; // laisse le flux repartir après un déblocage (kxUnstick)
   try {
     const qs = player.getQualities() || [];
     const h = g => g === 'chunked' ? 99999 : parseInt(g, 10) || 0;
@@ -83,6 +84,23 @@ async function build(s) {
    ad = true : une pub passe (détectée par l'application) — on ne compte rien et on ne recrée jamais le lecteur
    (le recréer relancerait une nouvelle pub). Jamais de clic à l'aveugle : cliquer sur une pub la met en pause.
    Réponse : 'ok' | 'retry' | 'offline' | 'ad' | 'rebuilt' (lecteur recréé après 90 s sans lecture). */
+// Vidéo figée depuis 30 s (détecté par l'application, image qui ne bouge plus) : lecteur recréé
+window.kxRebuild = () => { build(src); return 'rebuilt'; };
+/* Vidéo figée depuis 5 s (souvent une pub Twitch dont le flux ne vient plus) : changer de qualité oblige le lecteur
+   à recharger le flux, ce qui débloque la pub ou renvoie directement au direct. On prend la qualité juste en dessous
+   (moins lourde) ; pickQuality remet la bonne 20 s plus tard. */
+let unstickAt = 0;
+window.kxUnstick = () => {
+  try {
+    if (!player) return '';
+    const h = g => g === 'chunked' ? 99999 : parseInt(g, 10) || 0;
+    const cur = player.getQuality(), qs = (player.getQualities() || []).map(x => x.group).filter(g => g && g !== 'auto' && g !== cur);
+    const next = qs.filter(g => h(g) < h(cur)).sort((a, b) => h(b) - h(a))[0] || qs[0];
+    if (!next) return '';
+    unstickAt = Date.now(); player.setQuality(next); player.play();
+    return cur + ' > ' + next;
+  } catch { return ''; }
+};
 window.kxKick = (ad = false) => {
   try {
     if (frame) { frame.contentWindow.postMessage({ mute: false }, '*'); frame.contentWindow.postMessage({ volume: 1 }, '*'); return 'ok'; }

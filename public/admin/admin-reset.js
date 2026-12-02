@@ -40,9 +40,9 @@ function resetSpec(key) {
         run: () => { if (S.players[i]) Object.assign(S.players[i], pick(DEF.player, keys)); } };
     }
     case 'pov-live': return {
-      name: 'POV en direct', paths: ['pov.visible', 'pov.transition', 'pov.slots', 'pov.live'],
+      name: 'POV en direct', paths: ['pov.visible', 'pov.transition', 'pov.stingLen', 'pov.slots', 'pov.live'],
       run: () => {
-        Object.assign(S.pov, pick(D.pov, ['visible', 'transition', 'slots']));
+        Object.assign(S.pov, pick(D.pov, ['visible', 'transition', 'stingLen', 'slots']));
         if (S.pov.layouts.some(l => l.id === D.pov.live)) S.pov.live = D.pov.live;
       } };
     case 'pov-sound': return {

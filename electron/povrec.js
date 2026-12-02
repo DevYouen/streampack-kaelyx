@@ -129,19 +129,40 @@ module.exports = function createPovRec({ server }) {
      ouvre le site de l'annonceur (et la met en pause). On relance donc par le code, dans chaque cadre du lecteur (pub comprise),
      toute vidéo visible en pause : la pub va jusqu'au bout et le direct reprend seul. Renvoie aussi si une pub est en cours. */
   const AD_DOM = '[data-a-target*="video-ad" i],[data-a-target*="ad-countdown" i],[data-test-selector*="ad-banner" i],[class*="video-ad" i],[class*="ad-overlay" i]';
-  async function resumeVideos(win) {
-    let ad = false;
-    if (win.isDestroyed()) return { ad };
+  /* Par précaution, chaque cadre du lecteur se croit au premier plan et actif (certaines régies publicitaires mettent
+     en pause une pub qui n'est pas regardée). Pubs figées : voir la relance plus bas.
+     nudge = true : la vidéo n'avance plus depuis 5 s. Si des images sont déjà chargées plus loin (trou dans le flux, fréquent
+     à la jonction pub / direct), on saute le trou ; sinon on relance la lecture (pause puis lecture). */
+  const VISIBLE = `if (!window.__kxVis) { window.__kxVis = 1; try {
+      const D = Document.prototype, def = (k, v) => Object.defineProperty(D, k, { configurable: true, get: () => v });
+      D.hasFocus = () => true; def('visibilityState', 'visible'); def('hidden', false); def('webkitHidden', false);
+      for (const t of ['visibilitychange', 'webkitvisibilitychange', 'blur']) {
+        window.addEventListener(t, e => e.stopImmediatePropagation(), true); document.addEventListener(t, e => e.stopImmediatePropagation(), true); }
+    } catch {} }`;
+  async function resumeVideos(win, nudge) {
+    let ad = false, vids = 0, sig = '';
+    if (win.isDestroyed()) return { ad, vids, sig };
     const walk = f => [f, ...f.frames.flatMap(walk)];
     for (const f of walk(win.webContents.mainFrame)) {
       if (f === win.webContents.mainFrame) continue;
       const own = /^https:\/\/([\w-]+\.)?(twitch\.tv|vdo\.ninja)\//.test(f.url || '');
-      const r = await f.executeJavaScript(`(() => { let vids = 0;
-        for (const v of document.querySelectorAll('video')) if (v.offsetWidth && !v.ended && v.readyState >= 2) { vids++; if (v.paused) v.play().catch(() => {}); }
-        return { vids, ad: !!document.querySelector(${J(AD_DOM)}) }; })()`, true).catch(() => null);
-      if (r && (r.ad || (!own && r.vids))) ad = true; // cadre d'une régie publicitaire avec une vidéo : pub en cours
+      const r = await f.executeJavaScript(`(() => { ${VISIBLE}
+        let vids = 0, sig = '';
+        for (const v of document.querySelectorAll('video')) {
+          if (!v.offsetWidth || v.ended) continue;
+          vids++; sig += v.currentTime.toFixed(2) + ',';
+          let jump = -1;
+          if (${!!nudge}) for (let i = 0; i < v.buffered.length; i++) if (v.buffered.end(i) > v.currentTime + .5) { jump = Math.max(v.currentTime, v.buffered.start(i)) + .1; break; }
+          if (jump > v.currentTime + .05) { v.currentTime = jump; v.play().catch(() => {}); }
+          else if (v.paused && v.readyState >= 2) v.play().catch(() => {});
+          else if (${!!nudge} && !v.paused) { v.pause(); v.play().catch(() => {}); }
+        }
+        return { vids, sig, ad: !!document.querySelector(${J(AD_DOM)}) }; })()`, true).catch(() => null);
+      if (!r) continue;
+      vids += r.vids; sig += r.sig + '|';
+      if (r.ad || (!own && r.vids)) ad = true; // cadre d'une régie publicitaire avec une vidéo : pub en cours
     }
-    return { ad };
+    return { ad, vids, sig };
   }
 
   function startSrc(p, replay) {
@@ -176,11 +197,22 @@ module.exports = function createPovRec({ server }) {
     }));
     // Lecture et son relancés toutes les 5 s (le lecteur Twitch peut se mettre en pause, en sourdine, s'arrêter,
     // passer une pub ou afficher un avertissement qui attend un clic) ; premier passage 3 s après le chargement
+    // Vidéo figée (l'image ne bouge plus ; typiquement une pub Twitch dont le flux s'arrête, constaté sur de vraies pubs) :
+    // dès 5 s, saut des trous du flux et changement de qualité (encore à 15 s) (le lecteur recharge le flux, la pub repart
+    // ou le direct revient) ; à 30 s, lecteur recréé. Jamais quand la chaîne est hors ligne.
+    let lastSig = '', still = 0;
     const kick = async () => {
       if (win.isDestroyed() || srcs.get(p.id) !== entry) return;
       if (await passGate(win, entry)) return;
-      const { ad } = await resumeVideos(win);
-      await win.webContents.executeJavaScript(`window.kxKick ? kxKick(${ad}) : ""`, true).catch(() => '');
+      const { ad, vids, sig } = await resumeVideos(win, still >= 5000);
+      const r = await win.webContents.executeJavaScript(`window.kxKick ? kxKick(${ad}) : ""`, true).catch(() => '');
+      if (!vids || r === 'offline' || r === 'rebuilt' || sig !== lastSig) still = 0; else still += 5000;
+      lastSig = sig;
+      if (still === 5000 || still === 15000) await win.webContents.executeJavaScript(`window.kxUnstick ? kxUnstick() : ""`, true).catch(() => '');
+      if (still >= 30000) {
+        still = 0; lastSig = '';
+        await win.webContents.executeJavaScript(`window.kxRebuild ? kxRebuild() : ""`, true).catch(() => '');
+      }
     };
     entry.kick = setInterval(kick, 5000);
     win.webContents.once('did-finish-load', () => setTimeout(kick, 3000));
