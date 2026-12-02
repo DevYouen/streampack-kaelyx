@@ -5,6 +5,8 @@
   "description": "Overlays OBS Kaelyx Esport avec console admin",
   "main": "electron/main.js",
   "private": true,
+  "license": "SEE LICENSE IN LICENSE",
+  "author": "Youen DECOU",
   "scripts": {
     "start": "electron .",
     "serveur": "node server.js",
@@ -31,7 +33,8 @@
       "electron/povrec.js",
       "electron/povrec-preload.js",
       "electron/icon.png",
-      "package.json"
+      "package.json",
+      "LICENSE"
     ],
     "extraResources": [
       {

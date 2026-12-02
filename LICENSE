@@ -1,0 +1,53 @@
+STREAMPACK KAELYX — LICENCE PROPRIÉTAIRE
+Copyright (c) 2026 Youen DECOU. Tous droits réservés.
+
+1. Propriété
+Le logiciel Streampack Kaelyx, son code source, son code compilé, sa documentation, ses éléments
+graphiques et ses animations (ensemble, le « Logiciel ») sont la propriété exclusive de Youen DECOU et
+sont protégés par le Code de la propriété intellectuelle et les conventions internationales.
+Aucun droit n'est cédé. Tout ce qui n'est pas expressément autorisé ci-dessous est interdit.
+
+2. Ce qui est autorisé
+Vous pouvez, gratuitement, télécharger l'installateur officiel du Logiciel depuis
+https://devyouen.github.io/streampack-kaelyx/ ou https://github.com/DevYouen/streampack-kaelyx/releases,
+l'installer et l'utiliser, sans le modifier, pour habiller vos propres diffusions en direct.
+
+3. Ce qui est interdit, sauf accord écrit préalable de l'auteur
+a) copier, reproduire ou réutiliser tout ou partie du code source, y compris celui visible sur GitHub
+   ou contenu dans l'installateur ;
+b) modifier, adapter, traduire le Logiciel ou en créer une œuvre dérivée ;
+c) décompiler, désassembler, extraire le code de l'installateur ou de l'archive de l'application, ou
+   procéder à de l'ingénierie inverse, sauf dans les cas strictement permis par l'article L. 122-6-1 du
+   Code de la propriété intellectuelle ;
+d) distribuer, publier, vendre, louer, prêter, sous-licencier ou mettre à disposition le Logiciel ou
+   une partie de son code, modifié ou non, y compris via un site miroir ;
+e) utiliser le code pour développer un logiciel concurrent ou pour entraîner un système
+   d'intelligence artificielle ;
+f) supprimer ou modifier les mentions de droits d'auteur, de licence ou de marque.
+
+4. Code visible sur GitHub
+Le code source est hébergé dans un dépôt GitHub public. Sa consultation ne vous accorde aucun droit
+sur ce code, en dehors des seules fonctions de consultation et de copie au sein de GitHub que les
+Conditions d'utilisation de GitHub accordent à ses utilisateurs.
+
+5. Marques et identité visuelle
+Le nom « Kaelyx », le logo Kaelyx et l'identité visuelle Kaelyx Esport appartiennent à l'équipe
+Kaelyx Esport et sont utilisés avec son autorisation. Aucune licence n'est accordée sur ces éléments.
+
+6. Composants tiers
+Le Logiciel contient des composants tiers (Electron, Chromium, Node.js, mp4-muxer, polices…) qui
+restent soumis à leurs propres licences, listées sur
+https://devyouen.github.io/streampack-kaelyx/docs/credits.html. La présente licence ne restreint pas
+les droits que ces licences vous accordent sur ces composants.
+
+7. Fin de la licence
+Tout manquement à cette licence y met fin automatiquement et immédiatement. Vous devez alors cesser
+d'utiliser le Logiciel et le supprimer.
+
+8. Absence de garantie
+LE LOGICIEL EST FOURNI « EN L'ÉTAT », SANS GARANTIE D'AUCUNE SORTE. DANS LES LIMITES PERMISES PAR LA
+LOI, L'AUTEUR NE PEUT ÊTRE TENU RESPONSABLE D'AUCUN DOMMAGE INDIRECT LIÉ À SON UTILISATION.
+
+9. Droit applicable
+Cette licence est régie par le droit français. Pour toute demande d'autorisation :
+youen.decou@icloud.com

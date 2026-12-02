@@ -2,3 +2,6 @@ node_modules/
 dist/
 # Données locales : état, sauvegarde et surtout le token Twitch (secret)
 data/
+
+# Document de travail (audit de conformité) : reste sur ce PC, le dépôt est public
+conformite/

@@ -12,23 +12,8 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#561C73">
 <link rel="icon" href="icon.png">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,700;0,800;1,800;1,900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="site.css">
 <style>
-  :root {
-    --bg: #1E1F20; --panel: #2A2B2C; --violet: #9933CC; --deep: #561C73; --white: #F3F1F1; --silver: #C9CCD1;
-    --line: rgba(201, 204, 209, .14); --grad: linear-gradient(110deg, #561C73 0%, #9933CC 100%);
-    --title: 'Barlow Condensed', 'Arial Narrow', system-ui, sans-serif; --body: 'Inter', system-ui, sans-serif;
-    --out: cubic-bezier(.16, 1, .3, 1);
-  }
-  * { box-sizing: border-box; }
-  html { scroll-behavior: smooth; }
-  body { margin: 0; background: var(--bg); color: var(--white); font: 400 17px/1.6 var(--body); -webkit-font-smoothing: antialiased; overflow-x: hidden; }
-  img, video { display: block; max-width: 100%; }
-  a { color: inherit; }
-  .wrap { width: min(1180px, 100% - 48px); margin: 0 auto; }
-
   /* Fond : bandes obliques à 24°, comme sur les scènes */
   .bands { position: absolute; inset: 0; overflow: hidden; pointer-events: none; z-index: 0; }
   .bands i { position: absolute; top: -20%; bottom: -20%; transform: skewX(-24deg); }
@@ -37,32 +22,9 @@
   .bands .b3 { right: 21%; width: 3px; background: var(--silver); opacity: .35; }
   .glow { position: absolute; width: 900px; height: 700px; left: -200px; top: -200px; background: radial-gradient(closest-side, rgba(153,51,204,.28), transparent); pointer-events: none; }
 
-  /* En-tête */
-  header { position: sticky; top: 0; z-index: 20; background: rgba(30,31,32,.82); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
-  header .wrap { display: flex; align-items: center; gap: 24px; height: 64px; }
-  .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; }
-  .brand img { width: 46px; height: auto; }
-  .brand b { font: italic 800 26px/1 var(--title); letter-spacing: .02em; text-transform: uppercase; }
-  .brand small { display: block; font: 700 10px/1 var(--body); letter-spacing: .4em; text-transform: uppercase; color: var(--violet); margin-top: 3px; }
-  nav { display: flex; gap: 22px; margin-left: auto; }
-  nav a { text-decoration: none; font: 600 14px/1 var(--body); color: var(--silver); letter-spacing: .02em; }
-  nav a:hover { color: var(--white); }
-  header .btn { padding: 11px 18px; font-size: 13px; }
-
-  /* Boutons */
-  .btn { display: inline-flex; align-items: center; gap: 10px; padding: 16px 26px; border: 0; cursor: pointer; text-decoration: none;
-    font: 700 15px/1 var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--white);
-    background: var(--grad); clip-path: polygon(10px 0, 100% 0, calc(100% - 10px) 100%, 0 100%); transition: filter .2s, transform .2s; }
-  .btn:hover { filter: brightness(1.15); transform: translateY(-1px); }
-  .btn.ghost { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
-  .btn svg { width: 20px; height: 20px; flex: none; }
-  .btn.big { padding: 20px 34px; font-size: 16px; }
-
   /* Héros */
   .hero { position: relative; padding: 84px 0 70px; overflow: hidden; }
   .hero .wrap { position: relative; z-index: 1; display: grid; grid-template-columns: 1fr 1.15fr; gap: 56px; align-items: center; }
-  .kicker { display: flex; align-items: center; gap: 12px; font: 700 13px/1 var(--body); letter-spacing: .32em; text-transform: uppercase; color: var(--violet); }
-  .kicker::before { content: '///'; letter-spacing: 0; font-style: italic; }
   h1 { margin: 18px 0 20px; font: italic 900 clamp(48px, 6.4vw, 84px)/.92 var(--title); text-transform: uppercase; letter-spacing: .005em; }
   h1 em { font-style: italic; color: var(--violet); }
   .lead { font-size: 19px; color: var(--silver); max-width: 34em; margin: 0 0 32px; }
@@ -133,8 +95,6 @@
   .final { position: relative; overflow: hidden; text-align: center; padding: 110px 0; }
   .final h2 { margin-bottom: 24px; }
   .final .cta { justify-content: center; }
-  footer { border-top: 1px solid var(--line); padding: 28px 0; color: var(--silver); font-size: 14px; }
-  footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
 
   /* Agrandissement d'une capture */
   .lb { position: fixed; inset: 0; z-index: 50; display: none; place-items: center; background: rgba(12,12,14,.92); padding: 4vw; cursor: zoom-out; }
@@ -144,11 +104,9 @@
   /* Apparition au défilement */
   .rv { opacity: 0; transform: translateY(26px); transition: opacity .8s var(--out), transform .8s var(--out); }
   .rv.in { opacity: 1; transform: none; }
-  @media (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; transition: none; } html { scroll-behavior: auto; } }
+  @media (prefers-reduced-motion: reduce) { .rv { opacity: 1; transform: none; transition: none; } .screen video { display: none; } }
 
   @media (max-width: 960px) {
-    nav { display: none; }
-    header .btn { margin-left: auto; }
     .hero .wrap, .feat, .console { grid-template-columns: 1fr; gap: 34px; }
     .feat:nth-child(even) .shot { order: 0; }
     .gallery, .steps { grid-template-columns: 1fr 1fr; }
@@ -156,26 +114,27 @@
   }
   @media (max-width: 620px) {
     .gallery, .steps, .duo { grid-template-columns: 1fr; }
-    header .btn span { display: none; }
     section { padding: 70px 0; }
   }
 </style>
 </head>
 <body>
 
-<header>
+<a class="skip" href="#contenu">Aller au contenu</a>
+<header class="top">
   <div class="wrap">
-    <a class="brand" href="#"><img src="img/logo.svg" alt=""><div><b>Kaelyx</b><small>Streampack</small></div></a>
-    <nav>
-      <a href="#fonctions">Fonctions</a>
-      <a href="#overlays">Overlays</a>
-      <a href="#console">Console</a>
-      <a href="#installer">Installer</a>
+    <a class="brand" href="./"><img src="img/logo.svg" alt="" width="46" height="32"><div><b>Kaelyx</b><small>Streampack</small></div></a>
+    <nav aria-label="Navigation principale">
+      <a href="./#fonctions">Fonctions</a>
+      <a href="./#overlays">Overlays</a>
+      <a href="securite.html">Installation</a>
+      <a href="./#faq">FAQ</a>
+      <a href="support.html">Support</a>
     </nav>
-    <a class="btn" href="https://github.com/DevYouen/streampack-kaelyx/releases/latest/download/Streampack-Kaelyx-Setup.exe">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg><span>Télécharger</span></a>
+    <a class="btn" href="securite.html#telecharger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg><span>Télécharger</span></a>
   </div>
 </header>
+<main id="contenu">
 
 <div class="hero">
   <div class="bands"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
@@ -188,13 +147,13 @@
       <div class="cta">
         <a class="btn big" id="dl" href="https://github.com/DevYouen/streampack-kaelyx/releases/latest/download/Streampack-Kaelyx-Setup.exe">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg>Télécharger pour Windows</a>
-        <a class="btn ghost" href="#fonctions">Voir l’appli</a>
+        <a class="btn ghost" href="#fonctions">Voir les fonctions</a>
       </div>
       <div class="meta"><span id="ver">Dernière version</span><span>Windows 10 et 11</span><span>Mises à jour automatiques</span></div>
     </div>
     <div class="screen rv">
       <img src="img/scene-starting.jpg" alt="Scène « Starting soon » avec compte à rebours" width="1600" height="900">
-      <video src="media/kaelyx-stinger.webm" autoplay muted loop playsinline aria-label="Transition logo Kaelyx"></video>
+      <video src="media/kaelyx-stinger.webm" autoplay muted loop playsinline aria-hidden="true"></video>
       <span class="tag">Transition logo · en direct</span>
     </div>
   </div>
@@ -300,11 +259,39 @@
       <div class="step rv"><h3>Ajoute les sources</h3><p>Dans la console, l’onglet <b>Liens OBS</b> donne l’adresse de chaque overlay. Colle-la dans une source <b>Navigateur</b> d’OBS ou de Streamlabs (1920 × 1080).</p></div>
       <div class="step rv"><h3>Lance le live</h3><p>Garde l’appli ouverte pendant le stream et pilote tout depuis la <b>Régie</b>. La <b>Check-list</b> te dit s’il manque quelque chose.</p></div>
     </div>
-    <p class="note"><b>Windows affiche « Windows a protégé votre ordinateur » ?</b> C’est normal pour une appli qui n’est pas vendue sur le Microsoft Store : clique sur <b>Informations complémentaires</b> puis <b>Exécuter quand même</b>. Ensuite, les mises à jour s’installent toutes seules.</p>
+    <div class="safe">
+      <h3>Téléchargement sûr</h3>
+      <dl>
+        <dt>Version</dt><dd id="r-ver">dernière version publiée</dd>
+        <dt>Publiée le</dt><dd id="r-date">voir GitHub</dd>
+        <dt>Taille</dt><dd id="r-size">environ 100 Mo</dd>
+        <dt>SHA-256</dt><dd><code id="r-sha">affichée sur la page GitHub de la version</code></dd>
+      </dl>
+      <p><b>Télécharge uniquement depuis ce site ou depuis <a href="https://github.com/DevYouen/streampack-kaelyx/releases">GitHub officiel</a>.</b> L’installateur n’est pas encore signé : Windows peut afficher « Windows a protégé votre ordinateur ». Si le fichier vient d’ici, clique sur <b>Informations complémentaires</b> puis <b>Exécuter quand même</b>.</p>
+      <p><a href="securite.html">Vérifier le fichier, désinstaller, signaler une faille →</a></p>
+    </div>
   </div>
 </section>
 
-<div class="final alt">
+<section id="faq" class="alt">
+  <div class="wrap">
+    <div class="kicker">Questions fréquentes</div>
+    <h2>FAQ</h2>
+    <div class="faq" style="max-width:860px">
+      <details><summary>L’application est-elle gratuite ?</summary><div><p>Oui. Elle se télécharge et se met à jour gratuitement. Voir les <a href="cgu.html">conditions d’utilisation</a>.</p></div></details>
+      <details><summary>Est-ce que l’application envoie mes données quelque part ?</summary><div><p>Non, rien n’est envoyé à l’éditeur. Les réglages restent sur ton PC. L’application se connecte seulement aux services que tu utilises : Twitch, VDO.Ninja, et GitHub pour les mises à jour. Détails dans la <a href="confidentialite.html">politique de confidentialité</a>.</p></div></details>
+      <details><summary>Faut-il connecter mon compte Twitch ?</summary><div><p>Non. Le chat, les subs, les bits et les raids fonctionnent avec le seul nom de la chaîne. La connexion Twitch sert uniquement aux alertes de follow : elle demande une seule autorisation (lire les followers) et se retire en un clic.</p></div></details>
+      <details><summary>Pourquoi Windows affiche un avertissement à l’installation ?</summary><div><p>L’installateur n’est pas signé par un certificat payant : Windows SmartScreen prévient donc par précaution. Vérifie que le fichier vient de ce site ou de GitHub officiel, et compare son empreinte SHA-256 (<a href="securite.html#verifier">comment faire</a>).</p></div></details>
+      <details><summary>Ça marche avec Streamlabs ?</summary><div><p>Oui. Chaque overlay est une adresse à ajouter en source <b>Navigateur</b>, dans OBS Studio comme dans Streamlabs Desktop.</p></div></details>
+      <details><summary>Comment sont gérées les pubs Twitch dans les POV ?</summary><div><p>Les pubs passent normalement. Si une pub reste bloquée, l’application relance le lecteur toute seule, sans cliquer dessus. Elle ne bloque jamais les publicités.</p></div></details>
+      <details><summary>Comment mettre à jour ?</summary><div><p>Il n’y a rien à faire : l’application vérifie les mises à jour au lancement puis toutes les 4 heures, et les installe à sa fermeture.</p></div></details>
+      <details><summary>Comment la désinstaller ?</summary><div><p>Paramètres › Applications › Streampack Kaelyx › Désinstaller. Tes réglages sont conservés ; <a href="securite.html#desinstaller">voici comment tout supprimer</a>.</p></div></details>
+      <details><summary>J’ai un problème, à qui m’adresser ?</summary><div><p>Consulte la check-list de la console, puis la page <a href="support.html">Support</a>.</p></div></details>
+    </div>
+  </div>
+</section>
+
+<div class="final">
   <div class="bands"><i class="b1"></i><i class="b2"></i><i class="b3"></i></div>
   <div class="wrap" style="position:relative">
     <div class="kicker" style="justify-content:center">Streampack Kaelyx</div>
@@ -312,15 +299,44 @@
     <div class="cta">
       <a class="btn big" href="https://github.com/DevYouen/streampack-kaelyx/releases/latest/download/Streampack-Kaelyx-Setup.exe">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16"/></svg>Télécharger pour Windows</a>
-      <a class="btn ghost" href="https://github.com/DevYouen/streampack-kaelyx/releases">Toutes les versions</a>
+      <a class="btn ghost" href="changelog.html">Changelog</a>
     </div>
   </div>
 </div>
 
-<footer>
+</main>
+<footer class="foot">
   <div class="wrap">
-    <span>Streampack Kaelyx · Kaelyx Esport</span>
-    <span>Captures réalisées avec des données de démonstration.</span>
+    <div class="cols">
+      <div class="about">
+        <a class="brand" href="./"><img src="img/logo.svg" alt="" width="46" height="32"><div><b>Kaelyx</b><small>Streampack</small></div></a>
+        <p>Application Windows d’habillage de live pour Kaelyx Esport. Fonctionne avec OBS Studio et Streamlabs Desktop.</p>
+      </div>
+      <nav aria-label="Produit"><h2>Produit</h2><ul>
+        <li><a href="./#fonctions">Fonctions</a></li>
+        <li><a href="./#overlays">Overlays</a></li>
+        <li><a href="securite.html">Installation & sécurité</a></li>
+        <li><a href="changelog.html">Changelog</a></li>
+        <li><a href="https://github.com/DevYouen/streampack-kaelyx/blob/main/LISEZMOI.md">Documentation</a></li>
+      </ul></nav>
+      <nav aria-label="Aide"><h2>Aide</h2><ul>
+        <li><a href="./#faq">FAQ</a></li>
+        <li><a href="support.html">Support & contact</a></li>
+        <li><a href="securite.html#vulnerabilites">Signaler une faille</a></li>
+        <li><a href="https://github.com/DevYouen/streampack-kaelyx/issues">Signaler un bug (GitHub)</a></li>
+      </ul></nav>
+      <nav aria-label="Informations légales"><h2>Légal</h2><ul>
+        <li><a href="mentions-legales.html">Mentions légales</a></li>
+        <li><a href="confidentialite.html">Confidentialité</a></li>
+        <li><a href="cookies.html">Cookies</a></li>
+        <li><a href="cgu.html">Conditions d’utilisation</a></li>
+        <li><a href="credits.html">Crédits & licences</a></li>
+      </ul></nav>
+    </div>
+    <div class="legal-line">
+      <span>© 2026 Youen DECOU · Streampack Kaelyx pour Kaelyx Esport</span>
+      <span>Projet indépendant, non affilié à Twitch, au OBS Project ni à Streamlabs.</span>
+    </div>
   </div>
 </footer>
 
@@ -334,6 +350,9 @@ fetch('https://api.github.com/repos/DevYouen/streampack-kaelyx/releases/latest')
     const a = (d.assets || []).find(x => /Setup\.exe$/.test(x.name));
     const date = d.published_at ? new Date(d.published_at).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long', year: 'numeric' }) : '';
     document.getElementById('ver').textContent = 'Version ' + d.tag_name.replace(/^v/, '') + (date ? ' · ' + date : '') + (a ? ' · ' + Math.round(a.size / 1048576) + ' Mo' : '');
+    const set = (id, v) => { const el = document.getElementById(id); if (el && v) el.textContent = v; };
+    set('r-ver', d.tag_name.replace(/^v/, '')); set('r-date', date);
+    if (a) { set('r-size', (a.size / 1048576).toFixed(1).replace('.', ',') + ' Mo'); if (a.digest) set('r-sha', a.digest.replace(/^sha256:/, '')); }
   }).catch(() => {});
 
 // Onglets de la console
