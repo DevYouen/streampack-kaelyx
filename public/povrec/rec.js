@@ -58,20 +58,22 @@ function trim(r) {
 function audioPipe(r, at) {
   r.gen = new MediaStreamTrackGenerator({ kind: 'audio' });
   const writer = r.gen.writable.getWriter();
-  const inP = [], outP = [];
+  // Tampons réutilisés d'un bloc à l'autre (100 blocs par seconde : pas d'allocation à chaque fois).
+  // Les canaux de sortie sont des vues dans un seul tampon : l'AudioData est créé directement depuis lui (il en fait une copie).
+  let size = 0, chans = 0, inP = [], outP = [], data = null;
   pump(r, new MediaStreamTrackProcessor({ track: at }).readable.getReader(), a => {
     const frames = a.numberOfFrames, ch = Math.min(2, a.numberOfChannels), sr = a.sampleRate;
     if (!r.lim || r.lim.sampleRate !== sr) r.lim = KXLimiter.create({ sampleRate: sr, gainDb: r.gain, ceilDb: r.ceil });
-    while (inP.length < ch) { inP.push(new Float32Array(0)); outP.push(new Float32Array(0)); }
-    for (let c = 0; c < ch; c++) {
-      if (inP[c].length < frames) { inP[c] = new Float32Array(frames * 2); outP[c] = new Float32Array(frames * 2); }
-      a.copyTo(inP[c], { planeIndex: c, format: 'f32-planar' });
+    if (frames !== size || ch !== chans) {
+      size = frames; chans = ch;
+      data = new Float32Array(frames * ch);
+      inP = Array.from({ length: ch }, () => new Float32Array(frames));
+      outP = Array.from({ length: ch }, (_, c) => data.subarray(c * frames, (c + 1) * frames));
     }
+    for (let c = 0; c < ch; c++) a.copyTo(inP[c], { planeIndex: c, format: 'f32-planar' });
     const ts = a.timestamp - Math.round(r.lim.latency / sr * 1e6);
     a.close();
-    r.lim.process(inP.slice(0, ch), outP.slice(0, ch), frames);
-    const data = new Float32Array(frames * ch);
-    for (let c = 0; c < ch; c++) data.set(outP[c].subarray(0, frames), c * frames);
+    r.lim.process(inP, outP, frames);
     const out = new AudioData({ format: 'f32-planar', sampleRate: sr, numberOfFrames: frames, numberOfChannels: ch, timestamp: ts, data });
     r.audioAt = performance.now();
     if (r.aenc) {
@@ -286,9 +288,10 @@ setInterval(() => {
     const firstKey = v.find(c => c.key);
     const sec = firstKey ? Math.min(keepSec, (v[v.length - 1].ts - firstKey.ts) / 1e6) : 0;
     r.fps = r.fpsCount; r.fpsCount = 0;
-    let relay = 0; for (const c of cons.values()) if (c.id === r.id && !c.preview && c.pc.connectionState === 'connected') relay++;
+    let relay = 0, all = 0;
+    for (const c of cons.values()) if (c.id === r.id && c.pc.connectionState === 'connected') { all++; if (!c.preview) relay++; }
     return { id: r.id, state: r.state, error: r.error, seconds: Math.floor(sec), fps: r.fps, replay: r.replay, replayError: r.replayError || '',
-      audio: !!r.at && now - r.audioAt < 2000 && !r.audioError, relay };
+      audio: !!r.at && now - r.audioAt < 2000 && !r.audioError, relay, cons: all };
   });
   window.kxRec && kxRec.status(list);
 }, 1000);

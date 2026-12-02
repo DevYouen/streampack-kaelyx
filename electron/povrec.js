@@ -125,6 +125,25 @@ module.exports = function createPovRec({ server }) {
     return false;
   }
 
+  /* Pubs Twitch : elles peuvent se mettre en pause toutes seules dans une fenêtre qui n'a pas le focus, et cliquer dessus
+     ouvre le site de l'annonceur (et la met en pause). On relance donc par le code, dans chaque cadre du lecteur (pub comprise),
+     toute vidéo visible en pause : la pub va jusqu'au bout et le direct reprend seul. Renvoie aussi si une pub est en cours. */
+  const AD_DOM = '[data-a-target*="video-ad" i],[data-a-target*="ad-countdown" i],[data-test-selector*="ad-banner" i],[class*="video-ad" i],[class*="ad-overlay" i]';
+  async function resumeVideos(win) {
+    let ad = false;
+    if (win.isDestroyed()) return { ad };
+    const walk = f => [f, ...f.frames.flatMap(walk)];
+    for (const f of walk(win.webContents.mainFrame)) {
+      if (f === win.webContents.mainFrame) continue;
+      const own = /^https:\/\/([\w-]+\.)?(twitch\.tv|vdo\.ninja)\//.test(f.url || '');
+      const r = await f.executeJavaScript(`(() => { let vids = 0;
+        for (const v of document.querySelectorAll('video')) if (v.offsetWidth && !v.ended && v.readyState >= 2) { vids++; if (v.paused) v.play().catch(() => {}); }
+        return { vids, ad: !!document.querySelector(${J(AD_DOM)}) }; })()`, true).catch(() => null);
+      if (r && (r.ad || (!own && r.vids))) ad = true; // cadre d'une régie publicitaire avec une vidéo : pub en cours
+    }
+    return { ad };
+  }
+
   function startSrc(p, replay) {
     const c = cfg();
     const win = new BrowserWindow({ show: false, width: c.width, height: c.height, useContentSize: true, title: 'Kaelyx · POV ' + p.pseudo,
@@ -155,13 +174,13 @@ module.exports = function createPovRec({ server }) {
       else entry.ready = true;
       pendingSrc = null;
     }));
-    // Lecture et son relancés toutes les 5 s (le lecteur Twitch peut se mettre en pause, en sourdine, s'arrêter
-    // ou afficher un avertissement qui attend un clic) ; premier passage 3 s après le chargement
+    // Lecture et son relancés toutes les 5 s (le lecteur Twitch peut se mettre en pause, en sourdine, s'arrêter,
+    // passer une pub ou afficher un avertissement qui attend un clic) ; premier passage 3 s après le chargement
     const kick = async () => {
       if (win.isDestroyed() || srcs.get(p.id) !== entry) return;
       if (await passGate(win, entry)) return;
-      const res = await win.webContents.executeJavaScript('window.kxKick ? kxKick() : ""', true).catch(() => '');
-      if (res === 'click') clickAt(win);
+      const { ad } = await resumeVideos(win);
+      await win.webContents.executeJavaScript(`window.kxKick ? kxKick(${ad}) : ""`, true).catch(() => '');
     };
     entry.kick = setInterval(kick, 5000);
     win.webContents.once('did-finish-load', () => setTimeout(kick, 3000));
@@ -176,11 +195,16 @@ module.exports = function createPovRec({ server }) {
   }
   function restartAll() { for (const id of [...srcs.keys()]) stopSrc(id); cfgKey = ''; sync(); }
 
-  // POV capturées : celles du relais (joueurs affectés aux emplacements POV) et celles du replay (réglage « POV enregistrées »)
+  /* Relais à la demande : une POV n'est lue en arrière-plan que si une source /pov (OBS, Streamlabs, aperçu de l'admin)
+     l'a demandée il y a moins de 90 s, ou la reçoit en ce moment. Application ouverte sans OBS : rien ne tourne pour rien. */
+  const demand = new Map(); // id joueur -> dernière demande d'un overlay
+  const DEMAND_MS = 90000;
+  const inDemand = id => Date.now() - (demand.get(id) || 0) < DEMAND_MS || ((statuses.get(id) || {}).cons || 0) > 0;
+  // POV capturées : celles du relais (joueurs affectés aux emplacements POV et demandés) et celles du replay (« POV enregistrées »)
   function wanted(st) {
     const ok = p => !!sourceKey(p);
     const slotIds = new Set((st.pov.slots || []).filter(Boolean));
-    const relay = st.pov.relay !== false ? st.players.filter(p => slotIds.has(p.id) && ok(p)).map(p => p.id) : [];
+    const relay = st.pov.relay !== false ? st.players.filter(p => slotIds.has(p.id) && ok(p) && inDemand(p.id)).map(p => p.id) : [];
     const c = st.povrec || {};
     let replay = [];
     if (c.enabled) {
@@ -230,10 +254,13 @@ module.exports = function createPovRec({ server }) {
   // Gain et plafond s'appliquent sans attendre (curseurs en direct) ; le reste est regroupé
   server.on('state', () => { clearTimeout(syncT); syncT = setTimeout(sync, 120); });
   setTimeout(sync, 1500);
+  setInterval(sync, 15000); // libère les POV plus demandées par aucun overlay
 
   // Relais : réponse WebRTC à l'offre d'un overlay /pov (cid : n° de l'overlay, preview : aperçu de l'admin, image allégée)
   async function relayOffer(id, cid, sdp, opts = {}) {
-    const e = srcs.get(id);
+    demand.set(id, Date.now());
+    let e = srcs.get(id);
+    if (!e) { sync(); e = srcs.get(id); } // première demande : la lecture démarre, l'overlay redemande dans 2 s
     if (!e) throw Object.assign(new Error('POV non relayée'), { code: 404 });
     if (!e.ready) throw Object.assign(new Error('POV en cours de démarrage'), { code: 409 });
     const r = await recJs(`KXR.answer(${J(id)}, ${J(cid)}, ${J(sdp)}, ${J({ preview: !!opts.preview })})`, false);

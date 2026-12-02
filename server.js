@@ -220,6 +220,7 @@ try {
 }
 state.rev = Date.now(); // numéro de version (croissant même après redémarrage) : empêche deux admins de s'écraser
 const clients = new Set();
+const meterClients = new Set(); // pages de l'admin : seules à recevoir les vu-mètres (10 / s), pas les overlays d'OBS
 // Sources OBS ouvertes (overlays chargés dans OBS) : l'admin affiche lesquelles sont connectées et lesquelles sont à l'antenne
 const obsSources = new Map(); // res -> { cid, path, active, visible }
 let presenceTimer;
@@ -318,7 +319,9 @@ let povrec = null;                                   // { clip(id, seconds) -> P
 let povStatus = { supported: !!process.env.KX_DESKTOP, list: [], playing: null };
 const povClips = new Map();                          // n° -> { buf, at }
 let povEndT = null;
-const povSend = () => broadcast('povrec', povStatus);
+// Envoyé seulement quand quelque chose change (l'application rafraîchit l'état chaque seconde)
+let povSent = '';
+const povSend = () => { const j = JSON.stringify(povStatus); if (j === povSent) return; povSent = j; broadcast('povrec', povStatus); };
 function povPlayer(arg) {
   const P = state.players;
   if (arg === undefined || arg === null || arg === '' || arg === 'main') return P.find(p => p.id === state.pov.slots[0]);
@@ -492,6 +495,7 @@ async function handle(req, res) {
     res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
     res.write(`retry: 1000\nevent: state\ndata: ${JSON.stringify(state)}\n\n`);
     clients.add(res);
+    if (url.searchParams.get('meters') === '1') meterClients.add(res);
     const from = url.searchParams.get('obs');
     if (from && from.startsWith('/') && from.length < 300) {
       const cid = crypto.randomBytes(8).toString('hex');
@@ -500,7 +504,7 @@ async function handle(req, res) {
       presenceChanged();
     }
     const ka = setInterval(() => { try { res.write(': ping\n\n'); } catch {} }, 15000);
-    const bye = () => { clearInterval(ka); clients.delete(res); if (obsSources.delete(res)) presenceChanged(); };
+    const bye = () => { clearInterval(ka); clients.delete(res); meterClients.delete(res); if (obsSources.delete(res)) presenceChanged(); };
     req.on('close', bye); res.on('error', bye);
     return;
   }
@@ -724,7 +728,14 @@ module.exports.setUpdater = u => { updater = u; };
 module.exports.setPovRec = r => { povrec = r; povStatus.supported = !!r; povSend(); };
 module.exports.povrecStatus = s => { Object.assign(povStatus, s, { supported: !!povrec }); povSend(); };
 // Niveaux du son des POV après limiteur (dBFS, dix fois par seconde) : vu-mètres de l'admin
-module.exports.povMeter = list => broadcast('povmeter', list);
+module.exports.povMeter = list => {
+  if (!meterClients.size) return;
+  const msg = `event: povmeter
+data: ${JSON.stringify(list.map(m => ({ id: m.id, in: +m.in.toFixed(1), out: +m.out.toFixed(1), gr: +m.gr.toFixed(1) })))}
+
+`;
+  for (const c of meterClients) { try { c.write(msg); } catch { meterClients.delete(c); } }
+};
 module.exports.action = doAction;
 module.exports.chatIn = m => pollVote(m); // tests : simule un message du chat
 module.exports.getState = () => state;

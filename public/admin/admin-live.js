@@ -160,7 +160,7 @@ function checks() {
     add(!prs.supported || S.pov.relay === false ? 'warn' : relayed.length < onPov.length || noAudio.length ? 'warn' : 'ok', 'Son des POV (plafond en dB)',
       !prs.supported ? 'Plafond non garanti : lance l’application de bureau (le limiteur tourne dedans).'
       : S.pov.relay === false ? 'Plafond non garanti : le relais des POV est désactivé (onglet POV › Son des POV).'
-      : relayed.length < onPov.length ? `Relais en démarrage ou en erreur (${relayed.length}/${onPov.length} POV) : en attendant, ces POV sont muettes.`
+      : relayed.length < onPov.length ? `Relais actif sur ${relayed.length}/${onPov.length} POV. Il démarre dès que /pov est ouvert dans OBS / Streamlabs ; en attendant, ces POV sont muettes.`
       : noAudio.length ? 'Aucun son reçu : ' + noAudio.join(', ') + '.'
       : onPov.length ? 'Limiteur actif sur ' + onPov.length + ' POV.' : 'Aucune POV à l’écran.', 'pov', 'POV');
   }

@@ -327,7 +327,8 @@ function natKick(e) {
     if (!paused && !ended) { e.stuck = 0; return; }
     if (e.offline) { if (Date.now() - e.offlineAt > 120000) { natStop(e); natStart(e); } return; } // repart seul quand la chaîne revient
     pl.play();
-    if (++e.stuck >= 4) { natStop(e); natStart(e); } // 20 s sans lecture : lecteur recréé
+    // 90 s sans lecture : lecteur recréé (pas avant : une pub en cours se relancerait à chaque fois)
+    if (++e.stuck >= 18) { natStop(e); natStart(e); }
   } catch {}
 }
 
@@ -369,16 +370,18 @@ async function rtcStart(e) {
       body: JSON.stringify({ id: e.pid, cid: e.cid, sdp: pc.localDescription.sdp, preview: PREVIEW }) });
     const j = await res.json().catch(() => ({}));
     if (e.rtc !== r) return;
-    if (!res.ok || !j.sdp) throw new Error(j.error || 'relais indisponible');
+    // 404 / 409 : l'application démarre la lecture de cette POV (relais à la demande) : on redemande vite
+    if (!res.ok || !j.sdp) throw Object.assign(new Error(j.error || 'relais indisponible'), { soon: res.status === 404 || res.status === 409 });
     await pc.setRemoteDescription({ type: 'answer', sdp: j.sdp });
-  } catch { rtcLost(e, r); }
+  } catch (err) { rtcLost(e, r, err && err.soon); }
 }
-// Relais perdu ou refusé : image de secours (lecteur natif muet), nouvel essai dans 5 s
-function rtcLost(e, r) {
+// Relais perdu ou refusé : image de secours (lecteur natif muet), nouvel essai dans 5 s (2 s si la POV démarre)
+function rtcLost(e, r, soon = false) {
   if (e.rtc !== r) return;
   const wasLive = e.relayLive;
   rtcStop(e, wasLive);
-  e.nextTry = Date.now() + 5000;
+  e.nextTry = Date.now() + (soon ? 2000 : 5000);
+  if (soon) later(() => syncMode(e), 2100);
   if (pool.get(e.pid) === e) natStart(e);
   applyAudio(e);
 }

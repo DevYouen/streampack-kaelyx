@@ -48,7 +48,9 @@ const KX = (() => {
     }
     // Dans OBS : l'overlay se signale à l'admin (connecté, à l'antenne ou non)
     const obs = window.obsstudio ? '?obs=' + encodeURIComponent(location.pathname + location.search) : '';
-    const es = new EventSource('/events' + obs);
+    // Vu-mètres des POV (10 messages / s) : seulement pour l'admin
+    const meters = location.pathname.startsWith('/admin') ? (obs ? '&' : '?') + 'meters=1' : '';
+    const es = new EventSource('/events' + obs + meters);
     if (obs) {
       let cid = '', seen = { active: null, visible: null };
       const report = () => cid && fetch(`/api/presence?cid=${cid}&active=${seen.active === null ? '' : +seen.active}&visible=${seen.visible === null ? '' : +seen.visible}`).catch(() => {});

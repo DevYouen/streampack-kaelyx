@@ -80,9 +80,10 @@ async function build(s) {
 }
 /* Appelé toutes les 5 s par l'application (avec les droits d'un clic : aucune restriction de lecture automatique).
    Son au maximum dans la capture (le limiteur s'occupe du niveau), lecture relancée si elle est en pause ou arrêtée.
-   Réponse : 'ok' | 'retry' | 'offline' | 'click' (l'application clique au centre du lecteur, ex. avertissement « contenu
-   pour adultes » ou bouton de lecture) | 'rebuilt' (lecteur recréé après 30 s sans lecture). */
-window.kxKick = () => {
+   ad = true : une pub passe (détectée par l'application) — on ne compte rien et on ne recrée jamais le lecteur
+   (le recréer relancerait une nouvelle pub). Jamais de clic à l'aveugle : cliquer sur une pub la met en pause.
+   Réponse : 'ok' | 'retry' | 'offline' | 'ad' | 'rebuilt' (lecteur recréé après 90 s sans lecture). */
+window.kxKick = (ad = false) => {
   try {
     if (frame) { frame.contentWindow.postMessage({ mute: false }, '*'); frame.contentWindow.postMessage({ volume: 1 }, '*'); return 'ok'; }
     if (!player) return src && src.type === 'twitch' && !box.firstChild ? (build(src), 'rebuilt') : 'none';
@@ -93,10 +94,9 @@ window.kxKick = () => {
       if (Date.now() - offlineAt > 120000) { build(src); return 'rebuilt'; }
       return 'offline';
     }
+    if (ad) { stuck = 0; return 'ad'; } // la pub se relance par l'application, le direct reprend tout seul après
     player.play();
-    stuck++;
-    if (stuck === 2 || stuck === 4) return 'click';
-    if (stuck >= 6) { build(src); return 'rebuilt'; }
+    if (++stuck >= 18) { build(src); return 'rebuilt'; }
     return 'retry';
   } catch { return 'retry'; }
 };

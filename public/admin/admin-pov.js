@@ -125,7 +125,7 @@ function povGuard(p) {
   if (!r.supported) return { k: 'warn', t: 'Non garanti', h: 'Le limiteur tourne dans l’application de bureau. Ici, le gain ne sert que de volume (baisse seulement) et le plafond n’est pas appliqué.' };
   if (S.pov.relay === false) return { k: 'warn', t: 'Non garanti', h: 'Relais désactivé : les POV utilisent le lecteur intégré, le plafond n’est pas appliqué.' };
   const x = r.list.find(y => y.id === p.id);
-  if (!x) return { k: '', t: 'Hors relais', h: 'Le relais démarre quand le joueur est placé sur une POV.' };
+  if (!x) return { k: '', t: 'En veille', h: 'Le relais démarre tout seul dès qu’une source /pov (OBS, Streamlabs ou l’aperçu) affiche ce joueur, et s’arrête 90 s après : rien ne tourne pour rien.' };
   if (x.state === 'error') return { k: 'err', t: 'Erreur', h: x.error || 'Capture impossible. La POV s’affiche sans son (plafond respecté).' };
   if (x.state !== 'rec') return { k: '', t: 'Démarrage…', h: 'Le relais démarre. En attendant, la POV s’affiche sans son.' };
   if (!x.audio) return { k: 'warn', t: 'Pas de son reçu', h: 'Le relais tourne mais aucun son n’arrive du lecteur (chaîne hors ligne, joueur muet…).' };
